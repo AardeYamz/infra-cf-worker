@@ -2,11 +2,11 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorker, verifyAccessJwt } from '../index.mjs';
 
-// The trips layout: the page is several segments deep. personal-timeline and 37-bestick-rd use the default (one segment).
+// A layout whose pages are several segments deep; the default pattern is one segment.
 const worker = createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ });
 
 const TEAM = 'team.cloudflareaccess.com';
-const AUD = 'aud-trips';
+const AUD = 'aud-site';
 const b64u = (b) => Buffer.from(b).toString('base64url');
 let pair, otherPair;
 
@@ -50,27 +50,27 @@ test('fails closed when ACCESS_AUD is unset', async () => {
 test('worker serves assets only with a valid token', async () => {
   const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async () => new Response('page') } };
   const token = await sign(pair.privateKey, good());
-  const withToken = await worker.fetch(new Request('https://x/trips/2026/09-is/', { headers: { 'Cf-Access-Jwt-Assertion': token } }), env);
+  const withToken = await worker.fetch(new Request('https://x/docs/2026/guide/', { headers: { 'Cf-Access-Jwt-Assertion': token } }), env);
   assert.equal(await withToken.text(), 'page');
-  const without = await worker.fetch(new Request('https://x/trips/2026/09-is/'), env);
+  const without = await worker.fetch(new Request('https://x/docs/2026/guide/'), env);
   assert.equal(without.status, 403);
 });
 
-test('a missing PR preview redirects to the trip page; a missing file in a live one stays 404', async () => {
-  const live = new Set(['/trips/2026/09-is/', '/trips/2026/09-is/pr-3/']);
+test('a missing PR preview redirects to the page; a missing file in a live one stays 404', async () => {
+  const live = new Set(['/docs/2026/guide/', '/docs/2026/guide/pr-3/']);
   const ASSETS = { fetch: async (r) => (live.has(new URL(r.url).pathname) ? new Response('page') : new Response('nope', { status: 404 })) };
   const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS };
   const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
   const get = (p) => worker.fetch(new Request(`https://x${p}`, { headers }), env);
-  for (const p of ['/trips/2026/09-is/pr-8/', '/trips/2026/09-is/pr-8', '/trips/2026/09-is/pr-8/assets/app.js']) {
+  for (const p of ['/docs/2026/guide/pr-8/', '/docs/2026/guide/pr-8', '/docs/2026/guide/pr-8/assets/app.js']) {
     const r = await get(p);
     assert.equal(r.status, 302, p);
-    assert.equal(r.headers.get('Location'), '/trips/2026/09-is/', p);
+    assert.equal(r.headers.get('Location'), '/docs/2026/guide/', p);
   }
-  assert.equal((await get('/trips/2026/09-is/pr-3/')).status, 200);
-  assert.equal((await get('/trips/2026/09-is/pr-3/missing.js')).status, 404);
-  assert.equal((await get('/trips/2026/09-is/other')).status, 404);
-  assert.equal((await worker.fetch(new Request('https://x/trips/2026/09-is/pr-8/'), env)).status, 403);
+  assert.equal((await get('/docs/2026/guide/pr-3/')).status, 200);
+  assert.equal((await get('/docs/2026/guide/pr-3/missing.js')).status, 404);
+  assert.equal((await get('/docs/2026/guide/other')).status, 404);
+  assert.equal((await worker.fetch(new Request('https://x/docs/2026/guide/pr-8/'), env)).status, 403);
 });
 
 test('a path that would make a protocol-relative redirect is not redirected', async () => {
@@ -87,7 +87,7 @@ test('the JWT is not forwarded to the asset layer', async () => {
   let seen = 'unset';
   const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async (r) => { seen = r.headers.get('Cf-Access-Jwt-Assertion'); return new Response('page'); } } };
   const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
-  await worker.fetch(new Request('https://x/trips/2026/09-is/', { headers }), env);
+  await worker.fetch(new Request('https://x/docs/2026/guide/', { headers }), env);
   assert.equal(seen, null);
 });
 
@@ -95,7 +95,7 @@ test('the JWT is not forwarded on the preview fallback lookup either', async () 
   const seen = [];
   const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async (r) => { seen.push(r.headers.get('Cf-Access-Jwt-Assertion')); return new Response('nope', { status: 404 }); } } };
   const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
-  const r = await worker.fetch(new Request('https://x/trips/2026/09-is/pr-3/', { headers }), env);
+  const r = await worker.fetch(new Request('https://x/docs/2026/guide/pr-3/', { headers }), env);
   assert.equal(r.status, 302);
   assert.deepEqual(seen, [null, null]);
 });
@@ -126,11 +126,11 @@ test('an unknown kid refetches the signing keys', async () => {
 
 test('the default preview pattern is one path segment', async () => {
   const single = createWorker();
-  const live = new Set(['/timeline/']);
+  const live = new Set(['/app/']);
   const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async (r) => (live.has(new URL(r.url).pathname) ? new Response('page') : new Response('nope', { status: 404 })) } };
   const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
-  const r = await single.fetch(new Request('https://x/timeline/pr-9/', { headers }), env);
+  const r = await single.fetch(new Request('https://x/app/pr-9/', { headers }), env);
   assert.equal(r.status, 302);
-  assert.equal(r.headers.get('Location'), '/timeline/');
+  assert.equal(r.headers.get('Location'), '/app/');
   assert.equal((await single.fetch(new Request('https://x/a/b/pr-9/', { headers }), env)).status, 404);
 });
