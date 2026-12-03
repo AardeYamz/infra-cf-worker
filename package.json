@@ -10,6 +10,6 @@
   },
   "files": ["index.mjs", "access.mjs"],
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/*.test.mjs"
   }
 }
