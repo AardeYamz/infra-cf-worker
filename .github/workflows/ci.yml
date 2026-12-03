@@ -24,7 +24,7 @@ jobs:
       pull-requests: read     # lists a PR's changed files
       security-events: write  # zizmor and CodeQL upload SARIF
       actions: read
-    uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@8e189b3aff51d3bf6f94a8b99857bcd69c7fe212 # v1.9.3
+    uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@263684c191ff5f6eca0b77cb20607789e77500d8 # v1.10.0
     with:
       d2: true
       codeql: true
@@ -83,4 +83,4 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: AardeYamz/infra-workflows/.github/workflows/dependabot-auto-merge.yml@8e189b3aff51d3bf6f94a8b99857bcd69c7fe212 # v1.9.3
+    uses: AardeYamz/infra-workflows/.github/workflows/dependabot-auto-merge.yml@263684c191ff5f6eca0b77cb20607789e77500d8 # v1.10.0
