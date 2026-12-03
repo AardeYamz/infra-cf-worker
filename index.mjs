@@ -8,8 +8,8 @@ import { verifyAccessJwt } from './access.mjs';
 
 export { verifyAccessJwt };
 
-// Matches <page>/pr-<n>/... where <page> is one path segment (/timeline/pr-3/). A project whose page lives deeper
-// (/trips/2026/09-is/pr-3/) passes its own: createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ }).
+// Matches <page>/pr-<n>/... where <page> is one path segment (/app/pr-3/). A project whose page lives deeper
+// (/docs/2026/guide/pr-3/) passes its own: createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ }).
 export const SINGLE_SEGMENT_PREVIEW = /^(\/[^/]+)\/pr-\d+(?:\/|$)/;
 
 export function createWorker({ previewRoot = SINGLE_SEGMENT_PREVIEW } = {}) {
