@@ -3,22 +3,36 @@
 
 const KEYS_TTL_MS = 60 * 60 * 1000;
 const KEYS_REFETCH_MS = 60 * 1000;
+const FAILED_FETCH_BACKOFF_MS = 10 * 1000;
 let keysCache = { at: 0, team: '', keys: null };
+let lastFailure = { at: 0, team: '' };
 
 const b64urlBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const b64urlJson = (s) => JSON.parse(new TextDecoder().decode(b64urlBytes(s)));
 
 // A kid the cache does not know (Cloudflare rotated its keys) forces one refetch, at most once a minute.
+// After a failed fetch (error status, network error or a body without keys) no fetch is tried for 10 seconds, so an
+// outage of the certs endpoint costs one request per isolate per 10 seconds, not one per visitor; verification fails
+// closed meanwhile.
 async function signingKeys(team, kid) {
   const age = Date.now() - keysCache.at;
   if (keysCache.keys && keysCache.team === team && age < KEYS_TTL_MS) {
     if (keysCache.keys.some((k) => k.kid === kid) || age < KEYS_REFETCH_MS) return keysCache.keys;
   }
-  const res = await fetch(`https://${team}/cdn-cgi/access/certs`);
-  if (!res.ok) throw new Error(`certs fetch failed: ${res.status}`);
-  const { keys } = await res.json();
-  keysCache = { at: Date.now(), team, keys };
-  return keys;
+  if (lastFailure.team === team && Date.now() - lastFailure.at < FAILED_FETCH_BACKOFF_MS) {
+    throw new Error('certs fetch failed recently; backing off');
+  }
+  try {
+    const res = await fetch(`https://${team}/cdn-cgi/access/certs`);
+    if (!res.ok) throw new Error(`certs fetch failed: ${res.status}`);
+    const { keys } = await res.json();
+    if (!Array.isArray(keys)) throw new Error('certs response has no keys');
+    keysCache = { at: Date.now(), team, keys };
+    return keys;
+  } catch (err) {
+    lastFailure = { at: Date.now(), team };
+    throw err;
+  }
 }
 
 export async function verifyAccessJwt(token, { team, aud }) {
