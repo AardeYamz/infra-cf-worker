@@ -84,7 +84,7 @@ The tests sign tokens with a generated key pair and stub the `ASSETS` binding an
 
 ## Releases
 
-Bump `version` in `package.json` in the PR, then after merging tag the merge commit `vX.Y.Z` (matching) and push the tag. Consumers pin the tag's commit SHA.
+Raise `version` in `package.json` in any PR that changes the package (`index.mjs`, `access.mjs`, `action.yml`, `package.json`): patch for a fix, minor for a feature, major for a breaking change. CI's `version` job fails otherwise. After the merge, [`release.yml`](.github/workflows/release.yml) tags the merge commit `v<version>` and creates a release; consumers pin that commit's SHA (infra-workflows' Dependabot opens the bump).
 
-`main` takes changes only through PRs that pass `ci / gate` and `action` ([default-branch ruleset](.github/rulesets/default-branch-protection.json)), and a `vX.Y.Z` tag cannot be moved or deleted ([release-tags](.github/rulesets/release-tags.json)). After editing one: `gh api repos/AardeYamz/infra-cf-worker/rulesets/<id> --method PUT --input .github/rulesets/<file>.json`.
+`main` takes changes only through PRs that pass `ci / gate`, `action` and `version` ([default-branch ruleset](.github/rulesets/default-branch-protection.json)), and a `vX.Y.Z` tag cannot be moved or deleted ([release-tags](.github/rulesets/release-tags.json)). After editing one: `gh api repos/AardeYamz/infra-cf-worker/rulesets/<id> --method PUT --input .github/rulesets/<file>.json`.
 
