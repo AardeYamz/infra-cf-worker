@@ -1,0 +1,5 @@
+# Read by actionlint (the shared ci.yml's lint job).
+self-hosted-runner:
+  # ubuntu-26.04 is a GitHub-hosted image that actionlint's built-in label list does not know yet.
+  labels:
+    - ubuntu-26.04

@@ -57,12 +57,12 @@ jobs:
           echo "SITE=$site" >> "$GITHUB_ENV"
 
       - name: Install the package with the action
-        uses: ./
+        uses: ./   # zizmor: ignore[self-repository] tests the checked-out action, the commit under review
         with:
           path: ${{ env.SITE }}
 
       - name: Running it again is a no-op
-        uses: ./
+        uses: ./   # zizmor: ignore[self-repository] tests the checked-out action, the commit under review
         with:
           path: ${{ env.SITE }}
 
