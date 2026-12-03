@@ -1,0 +1,136 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorker, verifyAccessJwt } from '../index.mjs';
+
+// The trips layout: the page is several segments deep. personal-timeline and 37-bestick-rd use the default (one segment).
+const worker = createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ });
+
+const TEAM = 'team.cloudflareaccess.com';
+const AUD = 'aud-trips';
+const b64u = (b) => Buffer.from(b).toString('base64url');
+let pair, otherPair;
+
+async function sign(privateKey, claims, header = { alg: 'RS256', kid: 'k1' }) {
+  const head = b64u(JSON.stringify(header));
+  const body = b64u(JSON.stringify(claims));
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(`${head}.${body}`));
+  return `${head}.${body}.${b64u(sig)}`;
+}
+const good = () => ({ iss: `https://${TEAM}`, aud: [AUD], exp: Date.now() / 1000 + 600 });
+const gen = () => crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+
+before(async () => {
+  pair = await gen();
+  otherPair = await gen();
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }));
+});
+
+const ok = (t) => verifyAccessJwt(t, { team: TEAM, aud: AUD });
+
+test('accepts a valid token', async () => assert.equal(await ok(await sign(pair.privateKey, good())), true));
+test('rejects a token signed by another key', async () => assert.equal(await ok(await sign(otherPair.privateKey, good())), false));
+test('rejects an expired token', async () => assert.equal(await ok(await sign(pair.privateKey, { ...good(), exp: 1 })), false));
+test('rejects the wrong audience (another Access app)', async () => assert.equal(await ok(await sign(pair.privateKey, { ...good(), aud: ['other'] })), false));
+test('rejects the wrong issuer', async () => assert.equal(await ok(await sign(pair.privateKey, { ...good(), iss: 'https://evil.example' })), false));
+test('rejects alg none', async () => assert.equal(await ok(await sign(pair.privateKey, good(), { alg: 'none', kid: 'k1' })), false));
+test('rejects garbage and missing tokens', async () => {
+  assert.equal(await ok('a.b.c'), false);
+  assert.equal(await ok(null), false);
+});
+test('accepts any audience in a comma-separated list', async () => {
+  const token = await sign(pair.privateKey, good());
+  assert.equal(await verifyAccessJwt(token, { team: TEAM, aud: `other, ${AUD}` }), true);
+});
+test('fails closed when ACCESS_AUD is unset', async () => {
+  const token = await sign(pair.privateKey, good());
+  assert.equal(await verifyAccessJwt(token, { team: TEAM, aud: '' }), false);
+});
+
+test('worker serves assets only with a valid token', async () => {
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async () => new Response('page') } };
+  const token = await sign(pair.privateKey, good());
+  const withToken = await worker.fetch(new Request('https://x/trips/2026/09-is/', { headers: { 'Cf-Access-Jwt-Assertion': token } }), env);
+  assert.equal(await withToken.text(), 'page');
+  const without = await worker.fetch(new Request('https://x/trips/2026/09-is/'), env);
+  assert.equal(without.status, 403);
+});
+
+test('a missing PR preview redirects to the trip page; a missing file in a live one stays 404', async () => {
+  const live = new Set(['/trips/2026/09-is/', '/trips/2026/09-is/pr-3/']);
+  const ASSETS = { fetch: async (r) => (live.has(new URL(r.url).pathname) ? new Response('page') : new Response('nope', { status: 404 })) };
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS };
+  const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
+  const get = (p) => worker.fetch(new Request(`https://x${p}`, { headers }), env);
+  for (const p of ['/trips/2026/09-is/pr-8/', '/trips/2026/09-is/pr-8', '/trips/2026/09-is/pr-8/assets/app.js']) {
+    const r = await get(p);
+    assert.equal(r.status, 302, p);
+    assert.equal(r.headers.get('Location'), '/trips/2026/09-is/', p);
+  }
+  assert.equal((await get('/trips/2026/09-is/pr-3/')).status, 200);
+  assert.equal((await get('/trips/2026/09-is/pr-3/missing.js')).status, 404);
+  assert.equal((await get('/trips/2026/09-is/other')).status, 404);
+  assert.equal((await worker.fetch(new Request('https://x/trips/2026/09-is/pr-8/'), env)).status, 403);
+});
+
+test('a path that would make a protocol-relative redirect is not redirected', async () => {
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async () => new Response('nope', { status: 404 }) } };
+  const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
+  for (const p of ['//evil.example/pr-1/', '//evil.example/pr-1']) {
+    const r = await worker.fetch(new Request(`https://x${p}`, { headers }), env);
+    assert.equal(r.status, 404, p);
+    assert.equal(r.headers.get('Location'), null, p);
+  }
+});
+
+test('the JWT is not forwarded to the asset layer', async () => {
+  let seen = 'unset';
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async (r) => { seen = r.headers.get('Cf-Access-Jwt-Assertion'); return new Response('page'); } } };
+  const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
+  await worker.fetch(new Request('https://x/trips/2026/09-is/', { headers }), env);
+  assert.equal(seen, null);
+});
+
+test('the JWT is not forwarded on the preview fallback lookup either', async () => {
+  const seen = [];
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async (r) => { seen.push(r.headers.get('Cf-Access-Jwt-Assertion')); return new Response('nope', { status: 404 }); } } };
+  const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
+  const r = await worker.fetch(new Request('https://x/trips/2026/09-is/pr-3/', { headers }), env);
+  assert.equal(r.status, 302);
+  assert.deepEqual(seen, [null, null]);
+});
+
+test('an unknown kid refetches the signing keys', async () => {
+  const rotated = await gen();
+  const jwk1 = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
+  const jwk2 = { ...(await crypto.subtle.exportKey('jwk', rotated.publicKey)), kid: 'k2' };
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response(JSON.stringify({ keys: calls === 1 ? [jwk1] : [jwk1, jwk2] })); };
+  try {
+    const team = 'rotate.cloudflareaccess.com';
+    const claims = { ...good(), iss: `https://${team}` };
+    const opts = { team, aud: AUD };
+    assert.equal(await verifyAccessJwt(await sign(pair.privateKey, claims), opts), true);
+    const t2 = await sign(rotated.privateKey, claims, { alg: 'RS256', kid: 'k2' });
+    assert.equal(await verifyAccessJwt(t2, opts), false, 'throttled: no second fetch inside a minute');
+    assert.equal(calls, 1);
+    const real = Date.now;
+    Date.now = () => real() + 61_000;
+    try { assert.equal(await verifyAccessJwt(t2, opts), true); } finally { Date.now = real; }
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('the default preview pattern is one path segment', async () => {
+  const single = createWorker();
+  const live = new Set(['/timeline/']);
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async (r) => (live.has(new URL(r.url).pathname) ? new Response('page') : new Response('nope', { status: 404 })) } };
+  const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
+  const r = await single.fetch(new Request('https://x/timeline/pr-9/', { headers }), env);
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), '/timeline/');
+  assert.equal((await single.fetch(new Request('https://x/a/b/pr-9/', { headers }), env)).status, 404);
+});

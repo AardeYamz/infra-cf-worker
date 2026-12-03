@@ -1,0 +1,15 @@
+{
+  "name": "@aardeyamz/infra-cf-worker",
+  "version": "1.0.0",
+  "description": "Cloudflare Worker that serves static assets only to requests with a valid Cloudflare Access JWT.",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:AardeYamz/infra-cf-worker",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "files": ["index.mjs", "access.mjs"],
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

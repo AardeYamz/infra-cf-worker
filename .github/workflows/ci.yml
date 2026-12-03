@@ -1,0 +1,86 @@
+name: CI
+
+# Diagram lint (mermaid + D2), actionlint, zizmor, CodeQL and the Worker tests, from the shared ci.yml in
+# AardeYamz/infra-workflows; plus `action`, which runs this repo's action.yml into a throwaway site and bundles it with
+# wrangler (dry run, no Cloudflare account), proving `import ... from '@aardeyamz/infra-cf-worker'` resolves.
+# GitHub-hosted runners only: this repo is public, so it never takes the self-hosted runners.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+      pull-requests: read     # lists a PR's changed files
+      security-events: write  # zizmor and CodeQL upload SARIF
+      actions: read
+    uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@8e189b3aff51d3bf6f94a8b99857bcd69c7fe212 # v1.9.3
+    with:
+      d2: true
+      codeql: true
+      node-version: 24
+      test: npm test
+      runs-on: ubuntu-26.04
+
+  action:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Make a throwaway site
+        run: |
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site/worker" "$site/public"
+          printf '%s\n' "import { createWorker } from '@aardeyamz/infra-cf-worker';" 'export default createWorker();' > "$site/worker/worker.mjs"
+          printf '%s\n' '{ "name": "cf-worker-selftest", "main": "worker/worker.mjs", "compatibility_date": "2026-10-01",' \
+            '  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true } }' > "$site/wrangler.jsonc"
+          echo ok > "$site/public/index.html"
+          echo "SITE=$site" >> "$GITHUB_ENV"
+
+      - name: Install the package with the action
+        uses: ./
+        with:
+          path: ${{ env.SITE }}
+
+      - name: Running it again is a no-op
+        uses: ./
+        with:
+          path: ${{ env.SITE }}
+
+      - name: Bundle with wrangler
+        working-directory: ${{ env.SITE }}
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@4.170.0 deploy --dry-run --outdir out
+          grep -q verifyAccessJwt out/*.js
+
+  # Merges Dependabot's patch and minor updates once `ci` and `action` pass; majors are left for review.
+  auto-merge:
+    needs: [ci, action]
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.base.ref == 'main'
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: AardeYamz/infra-workflows/.github/workflows/dependabot-auto-merge.yml@8e189b3aff51d3bf6f94a8b99857bcd69c7fe212 # v1.9.3
