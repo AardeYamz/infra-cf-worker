@@ -1,6 +1,6 @@
 {
   "name": "@aardeyamz/infra-cf-worker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cloudflare Worker that serves static assets only to requests with a valid Cloudflare Access JWT.",
   "type": "module",
   "license": "MIT",

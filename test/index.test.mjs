@@ -134,3 +134,50 @@ test('the default preview pattern is one path segment', async () => {
   assert.equal(r.headers.get('Location'), '/app/');
   assert.equal((await single.fetch(new Request('https://x/a/b/pr-9/', { headers }), env)).status, 404);
 });
+
+test('a failed signing-keys fetch backs off for 10 seconds', async () => {
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
+  const realFetch = globalThis.fetch;
+  const real = Date.now;
+  let calls = 0;
+  let up = false;
+  globalThis.fetch = async () => {
+    calls++;
+    if (!up) return new Response('down', { status: 503 });
+    return new Response(JSON.stringify({ keys: [jwk] }));
+  };
+  try {
+    const team = 'down.cloudflareaccess.com';
+    const opts = { team, aud: AUD };
+    const token = await sign(pair.privateKey, { ...good(), iss: `https://${team}` });
+    for (let i = 0; i < 5; i++) assert.equal(await verifyAccessJwt(token, opts), false);
+    assert.equal(calls, 1, 'one fetch while backing off');
+    up = true;
+    assert.equal(await verifyAccessJwt(token, opts), false, 'still inside the backoff');
+    assert.equal(calls, 1);
+    Date.now = () => real() + 11_000;
+    assert.equal(await verifyAccessJwt(token, opts), true, 'retried after the backoff');
+    assert.equal(calls, 2);
+  } finally {
+    Date.now = real;
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('a network error counts as a failed fetch, and only for that team', async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new TypeError('network down'); };
+  try {
+    const team = 'offline.cloudflareaccess.com';
+    const token = await sign(pair.privateKey, { ...good(), iss: `https://${team}` });
+    assert.equal(await verifyAccessJwt(token, { team, aud: AUD }), false);
+    assert.equal(await verifyAccessJwt(token, { team, aud: AUD }), false);
+    assert.equal(calls, 1);
+    const other = 'other.cloudflareaccess.com';
+    await verifyAccessJwt(await sign(pair.privateKey, { ...good(), iss: `https://${other}` }), { team: other, aud: AUD });
+    assert.equal(calls, 2, 'another team is not held back');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
