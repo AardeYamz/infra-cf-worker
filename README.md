@@ -34,7 +34,7 @@ access.mjs        verifyAccessJwt: the Access JWT check
 test/             node:test suite for both
 action.yml        composite action: copies the package to <path>/node_modules/@aardeyamz/infra-cf-worker
 package.json      the package (no dependencies)
-.github/          CI (shared ci.yml plus an action self-test) and Dependabot
+.github/          CI (shared ci.yml plus an action self-test), Dependabot, and the rulesets (rulesets/, applied with gh api)
 ```
 
 Change the Worker here only; sites never carry their own copy.
@@ -85,4 +85,6 @@ The tests sign tokens with a generated key pair and stub the `ASSETS` binding an
 ## Releases
 
 Bump `version` in `package.json` in the PR, then after merging tag the merge commit `vX.Y.Z` (matching) and push the tag. Consumers pin the tag's commit SHA.
+
+`main` takes changes only through PRs that pass `ci / gate` and `action` ([default-branch ruleset](.github/rulesets/default-branch-protection.json)), and a `vX.Y.Z` tag cannot be moved or deleted ([release-tags](.github/rulesets/release-tags.json)). After editing one: `gh api repos/AardeYamz/infra-cf-worker/rulesets/<id> --method PUT --input .github/rulesets/<file>.json`.
 
