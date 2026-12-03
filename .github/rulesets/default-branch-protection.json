@@ -49,6 +49,9 @@
           },
           {
             "context": "action"
+          },
+          {
+            "context": "version"
           }
         ]
       }

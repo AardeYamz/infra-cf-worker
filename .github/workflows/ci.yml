@@ -2,7 +2,9 @@ name: CI
 
 # Diagram lint (mermaid + D2), actionlint, zizmor, CodeQL and the Worker tests, from the shared ci.yml in
 # AardeYamz/infra-workflows; plus `action`, which runs this repo's action.yml into a throwaway site and bundles it with
-# wrangler (dry run, no Cloudflare account), proving `import ... from '@aardeyamz/infra-cf-worker'` resolves.
+# wrangler (dry run, no Cloudflare account), proving `import ... from '@aardeyamz/infra-cf-worker'` resolves; and, on a PR,
+# `version`, which fails when the package (index.mjs, access.mjs, action.yml, package.json) changes without a higher
+# package.json version, so every package change is released (release.yml tags it after the merge).
 # GitHub-hosted runners only: this repo is public, so it never takes the self-hosted runners.
 on:
   push:
@@ -74,9 +76,38 @@ jobs:
           npx --yes wrangler@4.170.0 deploy --dry-run --outdir out
           grep -q verifyAccessJwt out/*.js
 
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: A package change bumps the version
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE" HEAD -- index.mjs access.mjs action.yml package.json; then
+            echo "The package is unchanged: no version bump needed."
+            exit 0
+          fi
+          old=$(git show "$BASE:package.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          new=$(node -p 'require("./package.json").version')
+          if [ "$old" = "$new" ] || [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" != "$new" ]; then
+            echo "::error file=package.json::The package changed; raise \"version\" above $old (patch for a fix, minor for a feature, major for a breaking change)."
+            exit 1
+          fi
+          echo "Version $old -> $new"
+
   # Merges Dependabot's patch and minor updates once `ci` and `action` pass; majors are left for review.
   auto-merge:
-    needs: [ci, action]
+    needs: [ci, action, version]
     if: >-
       github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
       && github.event.pull_request.base.ref == 'main'
