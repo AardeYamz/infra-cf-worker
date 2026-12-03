@@ -1,0 +1,49 @@
+name: Release
+
+# After each merge to main, tags the merge commit `v<package.json version>` and creates a GitHub release with generated
+# notes, unless that tag already exists. A version older than the newest vX.Y.Z tag fails instead of tagging. The CI
+# `version` job makes a PR that changes the package bump the version, so a package change always gets a new tag.
+# Consumers pin the tag's commit SHA (infra-workflows' deploy-cloudflare, bumped by its Dependabot).
+# The release-tags ruleset stops a tag being moved or deleted once made. Run workflow re-checks main's head by hand.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write   # creates the tag and the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag and release the package version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(node -p 'require("./package.json").version')
+          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::package.json version '$v' is not X.Y.Z"; exit 1; }
+          tag="v$v"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "$tag already exists: nothing to release."
+            exit 0
+          fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/v")' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$v" | sort -V | tail -1)" != "$v" ]; then
+            echo "::error::package.json version $v is older than the newest tag v$latest"
+            exit 1
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+          echo "Released $tag at $GITHUB_SHA"
