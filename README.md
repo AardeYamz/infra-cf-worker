@@ -1,0 +1,90 @@
+# infra-cf-worker
+
+[![CI](https://github.com/AardeYamz/infra-cf-worker/actions/workflows/ci.yml/badge.svg)](https://github.com/AardeYamz/infra-cf-worker/actions/workflows/ci.yml)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?logo=cloudflareworkers&logoColor=white)](https://workers.cloudflare.com/)
+[![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+
+A Cloudflare Worker for static sites behind Cloudflare Access: it serves a site's assets only to requests that carry a valid Access JWT. Packaged as `@aardeyamz/infra-cf-worker`, with an action that installs it into a site's checkout before `wrangler deploy`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph repo["infra-cf-worker"]
+        pkg["index.mjs, access.mjs<br/>@aardeyamz/infra-cf-worker"]
+        act["action.yml<br/>installs into node_modules"]
+    end
+    pkg --> act
+    wf["infra-workflows<br/>deploy-cloudflare"] -->|"uses: @sha"| act
+    act --> site["site checkout<br/>worker/worker.mjs imports it"]
+    site -->|"wrangler deploy"| cf["Cloudflare Worker<br/>behind Access"]
+    access["Cloudflare Access app"] -. "ACCESS_AUD" .-> cf
+```
+
+- **What it checks:** `verifyAccessJwt(token, { team, aud })` checks the `Cf-Access-Jwt-Assertion` token: RS256 signature against the team's published signing keys, `exp`, `nbf`, issuer and audience. `aud` may be a comma-separated list (one tag per Access application). Keys are cached for an hour; an unknown `kid` (Cloudflare rotated its keys) forces a refetch, at most once a minute.
+- **The Worker:** `createWorker()` returns 403 without a valid token and fails closed: if `ACCESS_AUD` or `ACCESS_TEAM_DOMAIN` is missing, every request is refused. It strips the token before passing the request to the `ASSETS` binding. A 404 under `<page>/pr-<n>/` whose preview has no page at all (a closed PR) redirects to `<page>/`; a missing file inside a live preview stays 404. Paths that would make a protocol-relative redirect are not redirected.
+- **Preview paths:** `previewRoot` defaults to a one-segment page (`/app/pr-3/`). A site whose pages sit deeper passes its own pattern.
+- **Config:** nothing site-specific lives here. Each site sets `ACCESS_TEAM_DOMAIN` under `vars` in its `wrangler.jsonc` and passes `ACCESS_AUD` (the audience tag of its Access application, e.g. from a repo variable) at deploy.
+
+## Code structure
+
+```
+index.mjs         createWorker({ previewRoot }): the Worker; re-exports verifyAccessJwt
+access.mjs        verifyAccessJwt: the Access JWT check
+test/             node:test suite for both
+action.yml        composite action: copies the package to <path>/node_modules/@aardeyamz/infra-cf-worker
+package.json      the package (no dependencies)
+.github/          CI (shared ci.yml plus an action self-test), Dependabot, and the rulesets (rulesets/, applied with gh api)
+```
+
+Change the Worker here only; sites never carry their own copy.
+
+## Use it in a site
+
+`worker/worker.mjs`:
+
+```js
+import { createWorker } from '@aardeyamz/infra-cf-worker';
+export default createWorker();   // pages deeper than one segment: createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ })
+```
+
+`wrangler.jsonc` keeps `"main": "worker/worker.mjs"`, sets `ACCESS_TEAM_DOMAIN` under `vars` and binds the assets as `ASSETS` with `run_worker_first: true`. Before `wrangler deploy`, install the package with the action, pinned by SHA:
+
+```yaml
+- uses: AardeYamz/infra-cf-worker@<sha> # vX.Y.Z
+  with:
+    path: .   # the folder with wrangler.jsonc
+```
+
+The shared `preview-deploy.yml` in [infra-workflows](https://github.com/AardeYamz/infra-workflows) does this for every `access-gated: true` deploy, so a site that deploys with it needs no step of its own. The action refuses to overwrite a different copy already in `node_modules`.
+
+## Related repos
+
+| Repo | Role |
+|---|---|
+| [infra-workflows](https://github.com/AardeYamz/infra-workflows) | Shared CI; its `deploy-cloudflare` action installs this package for access-gated deploys |
+
+## Getting started
+
+You need Node 24 or later. No install step: the package has no dependencies.
+
+To run a site locally with `wrangler dev`, install the package into it first:
+
+```
+npm install --no-save github:AardeYamz/infra-cf-worker#vX.Y.Z
+```
+
+## Testing
+
+```
+npm test          # the Worker and JWT tests (node:test)
+```
+
+The tests sign tokens with a generated key pair and stub the `ASSETS` binding and the signing-key fetch, so they need no network. CI also runs `action.yml` into a throwaway site and bundles it with `wrangler deploy --dry-run`.
+
+## Releases
+
+Bump `version` in `package.json` in the PR, then after merging tag the merge commit `vX.Y.Z` (matching) and push the tag. Consumers pin the tag's commit SHA.
+
+`main` takes changes only through PRs that pass `ci / gate` and `action` ([default-branch ruleset](.github/rulesets/default-branch-protection.json)), and a `vX.Y.Z` tag cannot be moved or deleted ([release-tags](.github/rulesets/release-tags.json)). After editing one: `gh api repos/AardeYamz/infra-cf-worker/rulesets/<id> --method PUT --input .github/rulesets/<file>.json`.
+

@@ -1,0 +1,31 @@
+name: Install infra-cf-worker
+description: Puts this repo's Worker package at node_modules/@aardeyamz/infra-cf-worker in the caller's checkout, so `wrangler deploy` can bundle `import { createWorker } from '@aardeyamz/infra-cf-worker'`.
+
+inputs:
+  path:
+    description: Folder that holds the caller's wrangler.jsonc (node_modules is created there).
+    default: '.'
+
+runs:
+  using: composite
+  steps:
+    - name: Install @aardeyamz/infra-cf-worker
+      shell: bash
+      env:
+        SRC: ${{ github.action_path }}
+        DEST_ROOT: ${{ inputs.path }}
+      run: |
+        set -euo pipefail
+        dest="$DEST_ROOT/node_modules/@aardeyamz/infra-cf-worker"
+        files=(package.json index.mjs access.mjs LICENSE)
+        # A copy the caller installed itself (a different version) would be silently replaced: refuse instead.
+        if [ -e "$dest" ]; then
+          for f in "${files[@]}"; do
+            cmp -s "$SRC/$f" "$dest/$f" || { echo "::error::$dest already exists and differs from this action's copy ($f); remove it"; exit 1; }
+          done
+          echo "$dest is already this version"
+          exit 0
+        fi
+        mkdir -p "$dest"
+        for f in "${files[@]}"; do cp "$SRC/$f" "$dest/$f"; done
+        echo "installed @aardeyamz/infra-cf-worker $(node -p 'require(process.env.SRC + "/package.json").version') at $dest"
