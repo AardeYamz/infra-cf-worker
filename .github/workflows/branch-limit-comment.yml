@@ -1,0 +1,21 @@
+name: Branch limit comment
+
+# After the Branch limit check, comments on the PR as the automation App how many branches over the limit the repo is
+# and which to delete. Runs main's copy of this file, so the PR never gets a write token.
+on: # zizmor: ignore[dangerous-triggers]
+  workflow_run:
+    workflows: [Branch limit]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write   # comments, when the broker gives no token
+      id-token: write        # proves to the broker which repo and workflow this is
+    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit-broker.yml@93391993935ec10027273f7c1ba19416279d1d65 # v1.13.1
+    with:
+      broker-url: ${{ vars.BROKER_URL }}
