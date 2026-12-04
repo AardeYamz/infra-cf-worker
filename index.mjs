@@ -17,7 +17,10 @@ export function createWorker({ previewRoot = SINGLE_SEGMENT_PREVIEW } = {}) {
     async fetch(request, env) {
       const token = request.headers.get('Cf-Access-Jwt-Assertion');
       if (!(await verifyAccessJwt(token, { team: env.ACCESS_TEAM_DOMAIN, aud: env.ACCESS_AUD }))) {
-        return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+        return new Response('Forbidden', {
+          status: 403,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
       }
       // The token has done its job; keep it out of the asset layer.
       const forwarded = new Request(request);
