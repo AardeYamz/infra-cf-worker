@@ -1,0 +1,17 @@
+name: Branch limit
+
+# Required check: fails while this repo has more than 40 branches. The comment saying which branches to delete is
+# posted by branch-limit-comment.yml as the automation App (or by this job, when `comment` is true).
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  branch-limit:
+    permissions:
+      contents: read
+      pull-requests: write   # the called job asks for it; it comments only when comment is true
+    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@60c6260a1f29857f23557c41f0a9c8e56437eef2 # v1.16.0
+    with:
+      comment: false
