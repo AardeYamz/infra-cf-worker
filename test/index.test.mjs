@@ -181,3 +181,29 @@ test('a network error counts as a failed fetch, and only for that team', async (
     globalThis.fetch = realFetch;
   }
 });
+
+test('rejects a token without a usable key id', async () => {
+  assert.equal(await ok(await sign(pair.privateKey, good(), { alg: 'RS256' })), false);
+  assert.equal(await ok(await sign(pair.privateKey, good(), { alg: 'RS256', kid: '' })), false);
+});
+
+test('concurrent requests on a cold cache share one signing-keys fetch', async () => {
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 10));
+    return new Response(JSON.stringify({ keys: [jwk] }));
+  };
+  try {
+    const team = 'burst.cloudflareaccess.com';
+    const opts = { team, aud: AUD };
+    const token = await sign(pair.privateKey, { ...good(), iss: `https://${team}` });
+    const results = await Promise.all(Array.from({ length: 8 }, () => verifyAccessJwt(token, opts)));
+    assert.deepEqual(results, Array(8).fill(true));
+    assert.equal(calls, 1, 'one fetch shared by the whole burst');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
