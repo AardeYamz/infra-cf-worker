@@ -83,6 +83,46 @@ test('a path that would make a protocol-relative redirect is not redirected', as
   }
 });
 
+// The preview fallback builds its Location from a path segment the visitor controls, so it must never be able to
+// turn into an off-origin redirect. URL parsing gives us two of the three defences, and this test pins them:
+//   - a literal backslash in a request URL is read as "/", so "\host" arrives as "//host" and the guard rejects it;
+//   - URL.pathname keeps %2f and %5c percent-encoded, so an encoded separator stays path text in the header and
+//     cannot become a leading "//" (a conforming client does not decode reserved delimiters, RFC 3986 2.2/6.2.2);
+//   - a bare host-like segment ("evil.example", "evil.example:8080", "https://evil.example") is one path segment,
+//     so the Location is rooted at a single "/" and resolves back onto this origin.
+test('a preview redirect always stays on this origin, including encoded and host-like paths', async () => {
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async () => new Response('nope', { status: 404 }) } };
+  const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
+  const redirects = [
+    ['/%2f%2fevil.example/pr-1/', '/%2f%2fevil.example/'], // encoded "//host"
+    ['/%2F%2Fevil.example/pr-1/', '/%2F%2Fevil.example/'], // same, upper-case hex
+    ['/%5cevil.example/pr-1/', '/%5cevil.example/'], // encoded backslash
+    ['/%5Cevil.example/pr-1/', '/%5Cevil.example/'],
+    ['/evil.example/pr-1/', '/evil.example/'], // a bare host name is one path segment
+    ['/evil.example:8080/pr-1/', '/evil.example:8080/'], // ...even with a port
+    ['/https://evil.example/pr-1/', '/https://evil.example/'], // a whole URL in the path
+    ['/%2f%2fevil.example/pr-1', '/%2f%2fevil.example/'], // no trailing slash on the preview
+  ];
+  for (const [p, expected] of redirects) {
+    const url = `https://x${p}`;
+    const r = await worker.fetch(new Request(url, { headers }), env);
+    const loc = r.headers.get('Location');
+    assert.equal(r.status, 302, p);
+    assert.equal(loc, expected, p);
+    assert.ok(!loc.startsWith('//'), `${p} -> ${loc}`);
+    assert.ok(!loc.includes('\\'), `${p} -> ${loc}`);
+    assert.equal(new URL(loc, url).origin, 'https://x', `${p} -> ${loc}`);
+  }
+  // A literal backslash never reaches the header: the URL parser has already turned it into "/",
+  // so this is the "//host" case and the request is answered without a redirect.
+  for (const p of ['/\\evil.example/pr-1/', '/\\evil.example/pr-1']) {
+    const r = await worker.fetch(new Request(`https://x${p}`, { headers }), env);
+    assert.equal(new URL(`https://x${p}`).pathname.startsWith('//'), true, p);
+    assert.equal(r.status, 404, p);
+    assert.equal(r.headers.get('Location'), null, p);
+  }
+});
+
 test('the JWT is not forwarded to the asset layer', async () => {
   let seen = 'unset';
   const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: { fetch: async (r) => { seen = r.headers.get('Cf-Access-Jwt-Assertion'); return new Response('page'); } } };
