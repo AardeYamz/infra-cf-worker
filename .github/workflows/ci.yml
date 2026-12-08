@@ -23,17 +23,25 @@ jobs:
   ci:
     permissions:
       contents: read
-      pull-requests: write   # lists a PR's changed files; the branch limit comments which branches to delete
+      pull-requests: read     # lists a PR's changed files
       security-events: write  # zizmor and CodeQL upload SARIF
       actions: read
     uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@5317ac5d92bb59b9ba8803583c8a66b081e6025a # v1.16.6
     with:
-      branch-limit: true   # ci / Branch limit, covered by ci / gate
       d2: true
       codeql: true
       node-version: 24
       test: npm test
       runs-on: ubuntu-26.04
+
+  # Fails while the repo has more than 40 branches and comments which to delete. Its own job, so that it alone can write
+  # to the PR; it checks out nothing. Required check: branch-limit / Branch limit.
+  branch-limit:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write   # comments which branches to delete
+    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@5317ac5d92bb59b9ba8803583c8a66b081e6025a # v1.16.6
 
   action:
     runs-on: ubuntu-26.04
