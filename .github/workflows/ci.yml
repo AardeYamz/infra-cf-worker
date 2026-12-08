@@ -23,7 +23,7 @@ jobs:
   ci:
     permissions:
       contents: read
-      pull-requests: read     # lists a PR's changed files
+      pull-requests: write   # lists a PR's changed files; the branch limit comments which branches to delete
       security-events: write  # zizmor and CodeQL upload SARIF
       actions: read
     uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@5317ac5d92bb59b9ba8803583c8a66b081e6025a # v1.16.6
