@@ -16,6 +16,6 @@ jobs:
       contents: read
       pull-requests: write   # comments, when the broker gives no token
       id-token: write        # proves to the broker which repo and workflow this is
-    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit-broker.yml@fb4cb15dd6c3415166f61077c2be4612a57f7c06 # v1.16.4
+    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit-broker.yml@4bdae1ae27891e750d7239dd9a12798c880a74ce # v1.16.5
     with:
       broker-url: ${{ vars.BROKER_URL }}
