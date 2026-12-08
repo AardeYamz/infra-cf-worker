@@ -12,6 +12,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write   # the called job asks for it; it comments only when comment is true
-    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@f55133c0b35b1b3f206bf74a80db1e1f6ed98bd5 # v1.16.3
+    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@fb4cb15dd6c3415166f61077c2be4612a57f7c06 # v1.16.4
     with:
       comment: false
