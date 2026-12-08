@@ -1,17 +1,18 @@
 name: Branch limit comment
 
-# After the Branch limit check, comments on the PR as the automation App how many branches over the limit the repo is
+# After CI (its Branch limit job), comments on the PR as the automation App how many branches over the limit the repo is
 # and which to delete. Runs main's copy of this file, so the PR never gets a write token.
 on: # zizmor: ignore[dangerous-triggers]
   workflow_run:
-    workflows: [Branch limit]
+    workflows: [CI]
     types: [completed]
 
 permissions: {}
 
 jobs:
   comment:
-    if: github.event.workflow_run.event == 'pull_request'
+    # A cancelled run was replaced by a newer commit's, which comments instead.
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     permissions:
       contents: read
       pull-requests: write   # comments, when the broker gives no token

@@ -28,6 +28,7 @@ jobs:
       actions: read
     uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@4bdae1ae27891e750d7239dd9a12798c880a74ce # v1.16.5
     with:
+      branch-limit: true   # ci / Branch limit, covered by ci / gate
       d2: true
       codeql: true
       node-version: 24
