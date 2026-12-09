@@ -26,7 +26,7 @@ flowchart LR
     cf -->|"fetch signing keys"| certs["team certs endpoint<br/>/cdn-cgi/access/certs"]
 ```
 
-The detailed view, from install to a request being served or refused: [`docs/worker.d2`](docs/worker.d2), rendered below. After editing it run `d2 --layout elk --pad 20 docs/worker.d2 docs/worker.svg` and commit both.
+The detailed view, from install to a request being served or refused: [`docs/worker.d2`](docs/worker.d2), rendered below.
 
 ![How the package reaches a site's Worker, and how the Worker checks each request](docs/worker.svg)
 

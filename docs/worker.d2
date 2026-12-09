@@ -1,7 +1,7 @@
 # How the package reaches a site's Worker (deploy time) and what the Worker does with each request (request time).
-# Rendered to worker.svg (see the README):
-#   d2 --layout elk --pad 20 docs/worker.d2 docs/worker.svg
 direction: down
+grid-columns: 2
+grid-gap: 80
 
 classes: {
   step: {
@@ -17,6 +17,7 @@ classes: {
 }
 
 legend: "Legend" {
+  near: bottom-center
   style: {fill: "#f6f8fa"; stroke: "#afb8c1"; font-size: 18}
   o: "this repo" {class: ours}
   d: "npm dependency" {class: dep}
@@ -25,7 +26,7 @@ legend: "Legend" {
 }
 
 deploy: "Deploy time" {
-  direction: right
+  direction: down
   class: step
 
   pkg: "@aardeyamz/infra-cf-worker" {
@@ -37,7 +38,7 @@ deploy: "Deploy time" {
   }
   jose: "jose\ncreateRemoteJWKSet\njwtVerify" {class: dep}
   pkg.access -> jose: imports
-  pkg.lock -> jose: pins version + integrity
+  pkg.lock -> jose: pins
 
   action: "action.yml\ncopies the package,\nnpm ci --omit=dev" {class: ours}
   wf: "infra-workflows\ndeploy-cloudflare\n(access-gated: true)" {class: site}
@@ -52,7 +53,7 @@ deploy: "Deploy time" {
 }
 
 request: "Request time" {
-  direction: right
+  direction: down
   class: step
 
   visitor: "visitor" {class: actor}
