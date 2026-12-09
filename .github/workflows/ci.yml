@@ -3,7 +3,7 @@ name: CI
 # Diagram lint (mermaid + D2), actionlint, zizmor, CodeQL and the Worker tests, from the shared ci.yml in
 # AardeYamz/infra-workflows; plus `action`, which runs this repo's action.yml into a throwaway site and bundles it with
 # wrangler (dry run, no Cloudflare account), proving `import ... from '@aardeyamz/infra-cf-worker'` resolves; and, on a PR,
-# `version`, which fails when the package (index.mjs, access.mjs, action.yml, package.json) changes without a higher
+# `version`, which fails when the package (index.mjs, access.mjs, action.yml, package.json, package-lock.json) changes without a higher
 # package.json version, so every package change is released (release.yml tags it after the merge).
 # GitHub-hosted runners only: this repo is public, so it never takes the self-hosted runners.
 on:
@@ -31,6 +31,7 @@ jobs:
       d2: true
       codeql: true
       node-version: 24
+      install: npm ci
       test: npm test
       runs-on: ubuntu-26.04
 
@@ -102,7 +103,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if git diff --quiet "$BASE" HEAD -- index.mjs access.mjs action.yml package.json; then
+          if git diff --quiet "$BASE" HEAD -- index.mjs access.mjs action.yml package.json package-lock.json; then
             echo "The package is unchanged: no version bump needed."
             exit 0
           fi

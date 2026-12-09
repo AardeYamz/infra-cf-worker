@@ -1,5 +1,5 @@
 name: Install infra-cf-worker
-description: Puts this repo's Worker package at node_modules/@aardeyamz/infra-cf-worker in the caller's checkout, so `wrangler deploy` can bundle `import { createWorker } from '@aardeyamz/infra-cf-worker'`.
+description: Puts this repo's Worker package at node_modules/@aardeyamz/infra-cf-worker in the caller's checkout, with its dependency (jose) installed from the lockfile, so `wrangler deploy` can bundle `import { createWorker } from '@aardeyamz/infra-cf-worker'`.
 
 inputs:
   path:
@@ -17,7 +17,7 @@ runs:
       run: |
         set -euo pipefail
         dest="$DEST_ROOT/node_modules/@aardeyamz/infra-cf-worker"
-        files=(package.json index.mjs access.mjs LICENSE)
+        files=(package.json package-lock.json index.mjs access.mjs LICENSE)
         # A copy the caller installed itself (a different version) would be silently replaced: refuse instead.
         if [ -e "$dest" ]; then
           for f in "${files[@]}"; do
@@ -28,4 +28,6 @@ runs:
         fi
         mkdir -p "$dest"
         for f in "${files[@]}"; do cp "$SRC/$f" "$dest/$f"; done
+        # jose goes into the package's own node_modules, at the version and integrity the lockfile pins.
+        npm ci --prefix "$dest" --omit=dev --ignore-scripts --no-audit --no-fund
         echo "installed @aardeyamz/infra-cf-worker $(node -p 'require(process.env.SRC + "/package.json").version') at $dest"

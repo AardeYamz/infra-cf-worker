@@ -227,6 +227,7 @@ test('rejects a token without a usable key id', async () => {
   assert.equal(await ok(await sign(pair.privateKey, good(), { alg: 'RS256', kid: '' })), false);
 });
 
+// Node only: on Workers jose starts one fetch per request, since a Worker may not await another request's I/O.
 test('concurrent requests on a cold cache share one signing-keys fetch', async () => {
   const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
   const realFetch = globalThis.fetch;
@@ -243,6 +244,21 @@ test('concurrent requests on a cold cache share one signing-keys fetch', async (
     const results = await Promise.all(Array.from({ length: 8 }, () => verifyAccessJwt(token, opts)));
     assert.deepEqual(results, Array(8).fill(true));
     assert.equal(calls, 1, 'one fetch shared by the whole burst');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('a certs body without keys counts as a failed fetch', async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response(JSON.stringify({ nope: true })); };
+  try {
+    const team = 'nokeys.cloudflareaccess.com';
+    const token = await sign(pair.privateKey, { ...good(), iss: `https://${team}` });
+    assert.equal(await verifyAccessJwt(token, { team, aud: AUD }), false);
+    assert.equal(await verifyAccessJwt(token, { team, aud: AUD }), false);
+    assert.equal(calls, 1, 'backed off after the bad body');
   } finally {
     globalThis.fetch = realFetch;
   }
