@@ -12,14 +12,23 @@ A Cloudflare Worker for static sites behind Cloudflare Access: it serves a site'
 flowchart LR
     subgraph repo["infra-cf-worker"]
         pkg["index.mjs, access.mjs<br/>@aardeyamz/infra-cf-worker"]
-        act["action.yml<br/>installs into node_modules"]
+        lock["package-lock.json<br/>pins jose"]
+        act["action.yml<br/>copies the package, npm ci"]
     end
+    jose["jose (npm)<br/>JWKS cache, jwtVerify"]
+    pkg -->|imports| jose
+    lock -.-> jose
     pkg --> act
     wf["infra-workflows<br/>deploy-cloudflare"] -->|"uses: @sha"| act
     act --> site["site checkout<br/>worker/worker.mjs imports it"]
-    site -->|"wrangler deploy"| cf["Cloudflare Worker<br/>behind Access"]
+    site -->|"wrangler deploy<br/>bundles jose"| cf["Cloudflare Worker<br/>behind Access"]
     access["Cloudflare Access app"] -. "ACCESS_AUD" .-> cf
+    cf -->|"fetch signing keys"| certs["team certs endpoint<br/>/cdn-cgi/access/certs"]
 ```
+
+The detailed view, from install to a request being served or refused: [`docs/worker.d2`](docs/worker.d2), rendered below. After editing it run `d2 --layout elk --pad 20 docs/worker.d2 docs/worker.svg` and commit both.
+
+![How the package reaches a site's Worker, and how the Worker checks each request](docs/worker.svg)
 
 - **What it checks:** `verifyAccessJwt(token, { team, aud })` checks the `Cf-Access-Jwt-Assertion` token: RS256 signature against the team's published signing keys, `exp`, `nbf`, issuer and audience, using [jose](https://github.com/panva/jose). `aud` may be a comma-separated list (one tag per Access application). Keys are cached for an hour; an unknown `kid` (Cloudflare rotated its keys) forces a refetch, at most once a minute. After a failed fetch it waits 10 seconds before trying again (requests fail closed meanwhile), so a certs outage does not turn every visit into a fetch. jose shares an in-flight fetch between concurrent callers in Node; on Workers it deliberately does not (a Worker may not await I/O started by another request), so a cold burst there fetches once per concurrent request.
 - **The Worker:** `createWorker()` returns 403 without a valid token and fails closed: if `ACCESS_AUD` or `ACCESS_TEAM_DOMAIN` is missing, every request is refused. It strips the token before passing the request to the `ASSETS` binding. A 404 under `<page>/pr-<n>/` whose preview has no page at all (a closed PR) redirects to `<page>/`; a missing file inside a live preview stays 404. Paths that would make a protocol-relative redirect are not redirected.
@@ -34,6 +43,7 @@ access.mjs        verifyAccessJwt: the Access JWT check
 test/             node:test suite for both
 action.yml        composite action: copies the package to <path>/node_modules/@aardeyamz/infra-cf-worker and runs npm ci there
 package.json      the package (one dependency: jose); package-lock.json pins it
+docs/worker.d2    the detailed diagram (rendered to docs/worker.svg)
 .github/          CI (shared ci.yml plus an action self-test), Dependabot, and the rulesets (rulesets/, applied with gh api)
 ```
 

@@ -1,0 +1,76 @@
+# How the package reaches a site's Worker (deploy time) and what the Worker does with each request (request time).
+# Rendered to worker.svg (see the README):
+#   d2 --layout elk --pad 20 docs/worker.d2 docs/worker.svg
+direction: down
+
+classes: {
+  step: {
+    label.near: outside-top-left
+    style: {fill: transparent; stroke: "#57606a"; stroke-dash: 4; stroke-width: 2; border-radius: 8; font-size: 24; bold: true}
+  }
+  ours: {style: {fill: "#e8f1fb"; stroke: "#1f6feb"}}
+  dep: {style: {fill: "#fff4e5"; stroke: "#c77700"}}
+  site: {style: {fill: "#eef7ee"; stroke: "#2e7d32"}}
+  cf: {style: {fill: "#fdf0e6"; stroke: "#f38020"}}
+  actor: {shape: person; style: {fill: "#f3e8fd"; stroke: "#8250df"}}
+  deny: {style: {fill: "#ffebe9"; stroke: "#cf222e"}}
+}
+
+legend: "Legend" {
+  style: {fill: "#f6f8fa"; stroke: "#afb8c1"; font-size: 18}
+  o: "this repo" {class: ours}
+  d: "npm dependency" {class: dep}
+  s: "site repo" {class: site}
+  c: "Cloudflare" {class: cf}
+}
+
+deploy: "Deploy time" {
+  direction: right
+  class: step
+
+  pkg: "@aardeyamz/infra-cf-worker" {
+    class: ours
+    index: "index.mjs\ncreateWorker()" {class: ours}
+    access: "access.mjs\nverifyAccessJwt()" {class: ours}
+    lock: "package.json +\npackage-lock.json\npin jose" {class: ours}
+    index -> access: imports
+  }
+  jose: "jose\ncreateRemoteJWKSet\njwtVerify" {class: dep}
+  pkg.access -> jose: imports
+  pkg.lock -> jose: pins version + integrity
+
+  action: "action.yml\ncopies the package,\nnpm ci --omit=dev" {class: ours}
+  wf: "infra-workflows\ndeploy-cloudflare\n(access-gated: true)" {class: site}
+  wf -> action: "uses: @sha"
+
+  nm: "site checkout\nnode_modules/@aardeyamz/infra-cf-worker\n└ node_modules/jose" {class: site}
+  action -> nm: installs
+  ww: "worker/worker.mjs\nexport default createWorker()" {class: site}
+  ww -> nm: imports
+  bundle: "wrangler deploy\nbundles worker + package + jose" {class: site}
+  nm -> bundle
+}
+
+request: "Request time" {
+  direction: right
+  class: step
+
+  visitor: "visitor" {class: actor}
+  edge: "Cloudflare Access\nsigns in, adds\nCf-Access-Jwt-Assertion" {class: cf}
+  worker: "Worker: createWorker()" {
+    class: ours
+    verify: "verifyAccessJwt\nkid present, RS256,\niss, aud (ACCESS_AUD), exp, nbf" {class: ours}
+    keys: "jose remote key set\ncached 1h, refetch on new kid\n≤ 1/min, 10s back-off on failure" {class: dep}
+    verify -> keys: "kid"
+  }
+  certs: "https://<team>/cdn-cgi/access/certs" {class: cf}
+  assets: "ASSETS binding\n(token stripped)" {class: cf}
+  denied: "403 Forbidden" {class: deny}
+
+  visitor -> edge -> worker.verify
+  worker.keys -> certs: "fetch JWKS"
+  worker.verify -> assets: valid
+  worker.verify -> denied: "invalid or missing"
+}
+
+deploy.bundle -> request.worker: "deployed as" {style.stroke-dash: 4}
