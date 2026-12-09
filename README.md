@@ -21,7 +21,7 @@ flowchart LR
     access["Cloudflare Access app"] -. "ACCESS_AUD" .-> cf
 ```
 
-- **What it checks:** `verifyAccessJwt(token, { team, aud })` checks the `Cf-Access-Jwt-Assertion` token: RS256 signature against the team's published signing keys, `exp`, `nbf`, issuer and audience. `aud` may be a comma-separated list (one tag per Access application). Keys are cached for an hour; an unknown `kid` (Cloudflare rotated its keys) forces a refetch, at most once a minute. After a failed fetch it waits 10 seconds before trying again (requests fail closed meanwhile), so a certs outage does not turn every visit into a fetch. Concurrent requests share one in-flight fetch, so a cold or just-expired cache costs one request, not one per visitor.
+- **What it checks:** `verifyAccessJwt(token, { team, aud })` checks the `Cf-Access-Jwt-Assertion` token: RS256 signature against the team's published signing keys, `exp`, `nbf`, issuer and audience, using [jose](https://github.com/panva/jose). `aud` may be a comma-separated list (one tag per Access application). Keys are cached for an hour; an unknown `kid` (Cloudflare rotated its keys) forces a refetch, at most once a minute. After a failed fetch it waits 10 seconds before trying again (requests fail closed meanwhile), so a certs outage does not turn every visit into a fetch. jose shares an in-flight fetch between concurrent callers in Node; on Workers it deliberately does not (a Worker may not await I/O started by another request), so a cold burst there fetches once per concurrent request.
 - **The Worker:** `createWorker()` returns 403 without a valid token and fails closed: if `ACCESS_AUD` or `ACCESS_TEAM_DOMAIN` is missing, every request is refused. It strips the token before passing the request to the `ASSETS` binding. A 404 under `<page>/pr-<n>/` whose preview has no page at all (a closed PR) redirects to `<page>/`; a missing file inside a live preview stays 404. Paths that would make a protocol-relative redirect are not redirected.
 - **Preview paths:** `previewRoot` defaults to a one-segment page (`/app/pr-3/`). A site whose pages sit deeper passes its own pattern.
 - **Config:** nothing site-specific lives here. Each site sets `ACCESS_TEAM_DOMAIN` under `vars` in its `wrangler.jsonc` and passes `ACCESS_AUD` (the audience tag of its Access application, e.g. from a repo variable) at deploy.
@@ -32,8 +32,8 @@ flowchart LR
 index.mjs         createWorker({ previewRoot }): the Worker; re-exports verifyAccessJwt
 access.mjs        verifyAccessJwt: the Access JWT check
 test/             node:test suite for both
-action.yml        composite action: copies the package to <path>/node_modules/@aardeyamz/infra-cf-worker
-package.json      the package (no dependencies)
+action.yml        composite action: copies the package to <path>/node_modules/@aardeyamz/infra-cf-worker and runs npm ci there
+package.json      the package (one dependency: jose); package-lock.json pins it
 .github/          CI (shared ci.yml plus an action self-test), Dependabot, and the rulesets (rulesets/, applied with gh api)
 ```
 
@@ -66,7 +66,7 @@ The shared `preview-deploy.yml` in [infra-workflows](https://github.com/AardeYam
 
 ## Getting started
 
-You need Node 24 or later. No install step: the package has no dependencies.
+You need Node 24 or later. Install the dependency with `npm ci`.
 
 To run a site locally with `wrangler dev`, install the package into it first:
 

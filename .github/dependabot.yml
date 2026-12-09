@@ -1,5 +1,6 @@
 # Weekly, grouped, with a 7-day cooldown on new releases. Patch and minor updates that pass CI are merged by the
-# auto-merge job in .github/workflows/ci.yml. The package has no npm dependencies.
+# auto-merge job in .github/workflows/ci.yml. Its one npm dependency,
+# jose, is updated the same way.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,4 +13,15 @@ updates:
       default-days: 7
     groups:
       actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
         patterns: ["*"]
