@@ -26,7 +26,7 @@ jobs:
       pull-requests: read     # lists a PR's changed files
       security-events: write  # zizmor and CodeQL upload SARIF
       actions: read
-    uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@4c3761ae71457f61da18ff3ea72d0c2990cfcda9 # v1.17.0
+    uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@5c39d596c5e3438ae616e8968ca9d802ee84dbe4 # v1.18.0
     with:
       d2: true
       codeql: true
@@ -42,7 +42,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write   # comments which branches to delete
-    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@4c3761ae71457f61da18ff3ea72d0c2990cfcda9 # v1.17.0
+    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@5c39d596c5e3438ae616e8968ca9d802ee84dbe4 # v1.18.0
 
   action:
     runs-on: ubuntu-26.04
@@ -124,4 +124,4 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: AardeYamz/infra-workflows/.github/workflows/dependabot-auto-merge.yml@4c3761ae71457f61da18ff3ea72d0c2990cfcda9 # v1.17.0
+    uses: AardeYamz/infra-workflows/.github/workflows/dependabot-auto-merge.yml@5c39d596c5e3438ae616e8968ca9d802ee84dbe4 # v1.18.0
