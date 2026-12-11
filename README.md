@@ -1,4 +1,4 @@
-# infra-cf-worker
+# Cloudflare Access Asset Worker (infra-cf-worker)
 
 [![CI](https://github.com/AardeYamz/infra-cf-worker/actions/workflows/ci.yml/badge.svg)](https://github.com/AardeYamz/infra-cf-worker/actions/workflows/ci.yml)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?logo=cloudflareworkers&logoColor=white)](https://workers.cloudflare.com/)
