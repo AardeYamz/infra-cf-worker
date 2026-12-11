@@ -1,4 +1,5 @@
 # How the package reaches a site's Worker (deploy time) and what the Worker does with each request (request time).
+# Boxes hold short names; put details in the key table at the bottom, under the box's letter.
 direction: down
 grid-columns: 2
 grid-gap: 80
@@ -31,24 +32,24 @@ deploy: "Deploy time" {
 
   pkg: "@aardeyamz/infra-cf-worker" {
     class: ours
-    index: "index.mjs\ncreateWorker()" {class: ours}
-    access: "access.mjs\nverifyAccessJwt()" {class: ours}
-    lock: "package.json +\npackage-lock.json\npin jose" {class: ours}
+    index: "index.mjs [A]" {class: ours}
+    access: "access.mjs [B]" {class: ours}
+    lock: "package files [C]" {class: ours}
     index -> access: imports
   }
-  jose: "jose\ncreateRemoteJWKSet\njwtVerify" {class: dep}
+  jose: "jose [D]" {class: dep}
   pkg.access -> jose: imports
   pkg.lock -> jose: pins
 
-  action: "action.yml\ncopies the package,\nnpm ci --omit=dev" {class: ours}
-  wf: "infra-workflows\ndeploy-cloudflare\n(access-gated: true)" {class: site}
+  action: "action.yml [E]" {class: ours}
+  wf: "deploy-cloudflare [F]" {class: site}
   wf -> action: "uses: @sha"
 
-  nm: "site checkout\nnode_modules/@aardeyamz/infra-cf-worker\n└ node_modules/jose" {class: site}
+  nm: "site node_modules [G]" {class: site}
   action -> nm: installs
-  ww: "worker/worker.mjs\nexport default createWorker()" {class: site}
+  ww: "worker.mjs [H]" {class: site}
   ww -> nm: imports
-  bundle: "wrangler deploy\nbundles worker + package + jose" {class: site}
+  bundle: "wrangler deploy [I]" {class: site}
   nm -> bundle
 }
 
@@ -57,15 +58,15 @@ request: "Request time" {
   class: step
 
   visitor: "visitor" {class: actor}
-  edge: "Cloudflare Access\nsigns in, adds\nCf-Access-Jwt-Assertion" {class: cf}
+  edge: "Cloudflare Access [J]" {class: cf}
   worker: "Worker: createWorker()" {
     class: ours
-    verify: "verifyAccessJwt\nkid present, RS256,\niss, aud (ACCESS_AUD), exp, nbf" {class: ours}
-    keys: "jose remote key set\ncached 1h, refetch on new kid\n≤ 1/min, 10s back-off on failure" {class: dep}
+    verify: "verifyAccessJwt [K]" {class: ours}
+    keys: "remote key set [L]" {class: dep}
     verify -> keys: "kid"
   }
   certs: "https://<team>/cdn-cgi/access/certs" {class: cf}
-  assets: "ASSETS binding\n(token stripped)" {class: cf}
+  assets: "ASSETS binding [M]" {class: cf}
   denied: "403 Forbidden" {class: deny}
 
   visitor -> edge -> worker.verify
@@ -75,3 +76,15 @@ request: "Request time" {
 }
 
 deploy.bundle -> request.worker: "deployed as" {style.stroke-dash: 4}
+
+key: |||md
+  | Key | Detail | Key | Detail |
+  | --- | --- | --- | --- |
+  | **A** | index.mjs<br/>createWorker() | **H** | worker/worker.mjs<br/>export default createWorker() |
+  | **B** | access.mjs<br/>verifyAccessJwt() | **I** | wrangler deploy<br/>bundles worker + package + jose |
+  | **C** | package.json +<br/>package-lock.json<br/>pin jose | **J** | Cloudflare Access<br/>signs in, adds<br/>Cf-Access-Jwt-Assertion |
+  | **D** | jose<br/>createRemoteJWKSet<br/>jwtVerify | **K** | verifyAccessJwt<br/>kid present, RS256,<br/>iss, aud (ACCESS_AUD), exp, nbf |
+  | **E** | action.yml<br/>copies the package,<br/>npm ci --omit=dev | **L** | jose remote key set<br/>cached 1h, refetch on new kid<br/>≤ 1/min, 10s back-off on failure |
+  | **F** | infra-workflows<br/>deploy-cloudflare<br/>(access-gated: true) | **M** | ASSETS binding<br/>(token stripped) |
+  | **G** | site checkout<br/>node_modules/@aardeyamz/infra-cf-worker<br/>└ node_modules/jose | | |
+||| {near: bottom-center}
