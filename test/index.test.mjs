@@ -263,3 +263,17 @@ test('a certs body without keys counts as a failed fetch', async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+test('a missing pull/<n> preview redirects to the preview list, or to the page without one', async () => {
+  const live = new Set(['/37/', '/37/pulls/', '/37/pull/3/', '/app/']);
+  const ASSETS = { fetch: async (r) => (live.has(new URL(r.url).pathname) ? new Response('page') : new Response('nope', { status: 404 })) };
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS };
+  const headers = { 'Cf-Access-Jwt-Assertion': await sign(pair.privateKey, good()) };
+  const get = (p) => createWorker().fetch(new Request(`https://x${p}`, { headers }), env);
+  for (const [p, to] of [['/37/pull/263/', '/37/pulls/'], ['/37/pull/263', '/37/pulls/'], ['/37/pull/263/a.js?q=1', '/37/pulls/'], ['/app/pull/9/', '/app/']]) {
+    const r = await get(p);
+    assert.equal(r.status, 302, p);
+    assert.equal(r.headers.get('Location'), to, p);
+  }
+  assert.equal((await get('/37/pull/3/missing.js')).status, 404);
+});
