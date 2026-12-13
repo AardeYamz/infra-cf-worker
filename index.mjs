@@ -8,9 +8,9 @@ import { verifyAccessJwt } from './access.mjs';
 
 export { verifyAccessJwt };
 
-// Matches <page>/pr-<n>/... where <page> is one path segment (/app/pr-3/). A project whose page lives deeper
-// (/docs/2026/guide/pr-3/) passes its own: createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ }).
-export const SINGLE_SEGMENT_PREVIEW = /^(\/[^/]+)\/pr-\d+(?:\/|$)/;
+// Matches <page>/pr-<n>/... and <page>/pull/<n>/... where <page> is one path segment (/app/pr-3/, /app/pull/3/). A project whose page lives deeper
+// (/docs/2026/guide/pr-3/) passes its own: createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ }) (capture 1 is <page>, the match is the preview).
+export const SINGLE_SEGMENT_PREVIEW = /^(\/[^/]+)\/(?:pr-|pull\/)\d+(?:\/|$)/;
 
 export function createWorker({ previewRoot = SINGLE_SEGMENT_PREVIEW } = {}) {
   return {
@@ -27,7 +27,8 @@ export function createWorker({ previewRoot = SINGLE_SEGMENT_PREVIEW } = {}) {
       forwarded.headers.delete('Cf-Access-Jwt-Assertion');
       const res = await env.ASSETS.fetch(forwarded);
       if (res.status !== 404) return res;
-      // A preview of a closed (or never opened) PR, <page>/pr-<n>/..., goes back to the page it previews.
+      // A preview of a closed (or never opened) PR goes back to the page it previews; a <page>/pull/<n>/ one goes to
+      // the list of open previews, <page>/pulls/, when the site has it.
       // Only when that preview has no page at all, so a missing file inside a live preview is still a 404.
       const m = new URL(request.url).pathname.match(previewRoot);
       // m[1] must stay a path on this origin: "//host/pr-1/" would be a protocol-relative redirect to another site.
@@ -35,8 +36,15 @@ export function createWorker({ previewRoot = SINGLE_SEGMENT_PREVIEW } = {}) {
       const root = new URL(request.url);
       root.pathname = m[0].endsWith('/') ? m[0] : `${m[0]}/`;
       root.search = '';
-      if ((await env.ASSETS.fetch(new Request(root, forwarded))).status !== 404) return res;
-      return new Response(null, { status: 302, headers: { Location: `${m[1]}/`, 'Cache-Control': 'no-store' } });
+      const missing = async (pathname) => {
+        const url = new URL(root);
+        url.pathname = pathname;
+        return (await env.ASSETS.fetch(new Request(url, forwarded))).status === 404;
+      };
+      if (!(await missing(root.pathname))) return res;
+      const list = `${m[1]}/pulls/`;
+      const location = /\/pull\/\d+\/?$/.test(m[0]) && !(await missing(list)) ? list : `${m[1]}/`;
+      return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } });
     },
   };
 }
