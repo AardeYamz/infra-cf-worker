@@ -23,7 +23,8 @@ jobs:
   ci:
     permissions:
       contents: read
-      pull-requests: read     # lists a PR's changed files
+      pull-requests: write    # lists a PR's changed files; the nested branch-limit job comments
+      id-token: write         # the nested sync-prs job's broker token
       security-events: write  # zizmor and CodeQL upload SARIF
       actions: read
     uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@dcf1e49f1c52661fe5a131699f178be55b8dfadb # v1.24.8
