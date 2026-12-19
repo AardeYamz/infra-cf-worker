@@ -6,6 +6,7 @@ on: # zizmor: ignore[dangerous-triggers]
   workflow_run:
     workflows: [CI]
     types: [requested]
+    branches-ignore: [main] # no PR to render; a skipped run would still cancel a pending one
 
 concurrency:
   group: d2-render
@@ -19,6 +20,6 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write # proves to the broker which repo and workflow this is
-    uses: AardeYamz/infra-workflows/.github/workflows/d2-render-broker.yml@9927442f5d379250845c70ed877342fb6f718927 # v1.25.17
+    uses: AardeYamz/infra-workflows/.github/workflows/d2-render-broker.yml@4b9b4572c3846bbf9b7d7e6e8ae6f6fff909e479 # v1.25.18
     with:
       broker-url: ${{ vars.BROKER_URL }}
