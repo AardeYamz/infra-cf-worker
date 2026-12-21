@@ -32,6 +32,7 @@ jobs:
       d2: true
       codeql: true
       node-version: 24
+      node-cache: npm
       install: npm ci
       test: npm test
       runs-on: ubuntu-26.04
