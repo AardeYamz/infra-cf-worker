@@ -1,8 +1,6 @@
 # How the package reaches a site's Worker (deploy time) and what the Worker does with each request (request time).
 # Boxes hold short names; put details in the key table at the bottom, under the box's letter.
 direction: down
-grid-columns: 2
-grid-gap: 80
 
 classes: {
   step: {
@@ -18,7 +16,7 @@ classes: {
 }
 
 legend: "Legend" {
-  near: bottom-center
+  near: top-center
   style: {fill: "#f6f8fa"; stroke: "#afb8c1"; font-size: 18}
   o: "this repo" {class: ours}
   d: "npm dependency" {class: dep}
@@ -59,7 +57,8 @@ request: "Request time" {
 
   visitor: "visitor" {class: actor}
   edge: "Cloudflare Access [J]" {class: cf}
-  worker: "Worker: createWorker()" {
+  worker: "createWorker()" {
+    label.near: outside-top-left
     class: ours
     verify: "verifyAccessJwt [K]" {class: ours}
     keys: "remote key set [L]" {class: dep}
