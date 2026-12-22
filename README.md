@@ -47,7 +47,7 @@ docs/worker.d2    the detailed diagram (rendered to docs/worker.svg)
 .github/          CI (shared ci.yml plus an action self-test), Dependabot, and the rulesets (rulesets/, applied with gh api)
 ```
 
-Change the Worker here only; sites never carry their own copy.
+Change the Worker here only; sites never carry their own copy. Why it is shipped this way: [docs/design.md](docs/design.md).
 
 ## Use it in a site
 
