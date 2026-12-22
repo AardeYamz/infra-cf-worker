@@ -27,7 +27,7 @@ jobs:
       security-events: write  # zizmor and CodeQL upload SARIF
       actions: read
       id-token: write         # ci.yml's nested sync-prs job asks for it, even when off
-    uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@4a915c2de44163eda0b173740117e91480a8cf51 # v1.25.33
+    uses: AardeYamz/infra-workflows/.github/workflows/ci.yml@3390897289721762031257f07fc245faae21a5fb # v1.25.34
     with:
       d2: true
       codeql: true
@@ -43,7 +43,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write   # comments which branches to delete
-    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@4a915c2de44163eda0b173740117e91480a8cf51 # v1.25.33
+    uses: AardeYamz/infra-workflows/.github/workflows/branch-limit.yml@3390897289721762031257f07fc245faae21a5fb # v1.25.34
 
   action:
     runs-on: ubuntu-26.04
@@ -125,4 +125,4 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: AardeYamz/infra-workflows/.github/workflows/dependabot-auto-merge.yml@4a915c2de44163eda0b173740117e91480a8cf51 # v1.25.33
+    uses: AardeYamz/infra-workflows/.github/workflows/dependabot-auto-merge.yml@3390897289721762031257f07fc245faae21a5fb # v1.25.34
