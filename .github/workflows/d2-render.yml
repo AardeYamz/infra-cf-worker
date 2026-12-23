@@ -20,6 +20,6 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write # proves to the broker which repo and workflow this is
-    uses: AardeYamz/infra-workflows/.github/workflows/d2-render-broker.yml@79ee49e5cba25d01d3cebcd5dafac03338bfec97 # v1.25.40
+    uses: AardeYamz/infra-workflows/.github/workflows/d2-render-broker.yml@49c5941f5638de8b1ec259cbfebaec5841ecb9b3 # v1.25.41
     with:
       broker-url: ${{ vars.BROKER_URL }}
