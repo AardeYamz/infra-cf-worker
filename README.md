@@ -1,6 +1,7 @@
 # Cloudflare Access Asset Worker (infra-cf-worker)
 
 [![CI](https://github.com/AardeYamz/infra-cf-worker/actions/workflows/ci.yml/badge.svg)](https://github.com/AardeYamz/infra-cf-worker/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/AardeYamz/infra-cf-worker/graph/badge.svg)](https://codecov.io/gh/AardeYamz/infra-cf-worker)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?logo=cloudflareworkers&logoColor=white)](https://workers.cloudflare.com/)
 [![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 
