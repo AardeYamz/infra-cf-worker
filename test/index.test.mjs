@@ -612,3 +612,10 @@ test("only publicSite: true opens a site, and never one that has ACCESS_AUD", as
     assert.equal(await status({ publicSite }, {}), 403, String(publicSite));
   assert.equal(await status({ publicSite: true }, { ACCESS_AUD: AUD }), 403);
 });
+
+test("the list policy built without a theme allows no theme host", () => {
+  assert.match(
+    buildPreviewListCsp(),
+    /script-src 'self' https:\/\/cdn\.jsdelivr\.net; style-src 'self' 'unsafe-inline';/,
+  );
+});
