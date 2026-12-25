@@ -1,6 +1,11 @@
 // Verifies a Cloudflare Access JWT (RS256 signature, exp, nbf, issuer, audience) against the team's published signing
 // keys, using jose. ACCESS_AUD is one audience tag or a comma-separated list (one per Access application / hostname).
-import { createRemoteJWKSet, customFetch, decodeProtectedHeader, jwtVerify } from 'jose';
+import {
+  createRemoteJWKSet,
+  customFetch,
+  decodeProtectedHeader,
+  jwtVerify,
+} from "jose";
 
 const KEYS_TTL_MS = 60 * 60 * 1000;
 const KEYS_REFETCH_MS = 60 * 1000;
@@ -14,13 +19,18 @@ const keySets = new Map(); // team -> jose remote key set, kept at module scope 
 function backoffFetch() {
   let failedAt = -Infinity;
   return async (url, init) => {
-    if (Date.now() - failedAt < FAILED_FETCH_BACKOFF_MS) throw new Error('certs fetch failed recently; backing off');
+    if (Date.now() - failedAt < FAILED_FETCH_BACKOFF_MS)
+      throw new Error("certs fetch failed recently; backing off");
     try {
       const res = await fetch(url, init);
-      if (res.status !== 200) throw new Error(`certs fetch failed: ${res.status}`);
+      if (res.status !== 200)
+        throw new Error(`certs fetch failed: ${res.status}`);
       const body = await res.json();
-      if (!Array.isArray(body?.keys)) throw new Error('certs response has no keys');
-      return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+      if (!Array.isArray(body?.keys))
+        throw new Error("certs response has no keys");
+      return new Response(JSON.stringify(body), {
+        headers: { "Content-Type": "application/json" },
+      });
     } catch (err) {
       failedAt = Date.now();
       throw err;
@@ -42,13 +52,20 @@ function keySet(team) {
 }
 
 export async function verifyAccessJwt(token, { team, aud }) {
-  const accepted = String(aud ?? '').split(',').map((a) => a.trim()).filter(Boolean);
+  const accepted = String(aud ?? "")
+    .split(",")
+    .map((a) => a.trim())
+    .filter(Boolean);
   if (!team || !accepted.length || !token) return false;
   try {
     // A kid must name a key: jose would otherwise try the one key in the set when there is only one.
     const { kid } = decodeProtectedHeader(token);
-    if (typeof kid !== 'string' || !kid) return false;
-    await jwtVerify(token, keySet(team), { algorithms: ['RS256'], issuer: `https://${team}`, audience: accepted });
+    if (typeof kid !== "string" || !kid) return false;
+    await jwtVerify(token, keySet(team), {
+      algorithms: ["RS256"],
+      issuer: `https://${team}`,
+      audience: accepted,
+    });
     return true;
   } catch {
     return false;

@@ -55,8 +55,8 @@ Change the Worker here only; sites never carry their own copy. Why it is shipped
 `worker/worker.mjs`:
 
 ```js
-import { createWorker } from '@aardeyamz/infra-cf-worker';
-export default createWorker();   // pages deeper than one segment: createWorker({ previewRoot: /^(\/.+?)\/(?:pr-|pull\/)\d+(?:\/|$)/ })
+import { createWorker } from "@aardeyamz/infra-cf-worker";
+export default createWorker(); // pages deeper than one segment: createWorker({ previewRoot: /^(\/.+?)\/(?:pr-|pull\/)\d+(?:\/|$)/ })
 ```
 
 `wrangler.jsonc` keeps `"main": "worker/worker.mjs"`, sets `ACCESS_TEAM_DOMAIN` under `vars` and binds the assets as `ASSETS` with `run_worker_first: true`. Before `wrangler deploy`, install the package with the action, pinned by SHA:
@@ -64,15 +64,15 @@ export default createWorker();   // pages deeper than one segment: createWorker(
 ```yaml
 - uses: AardeYamz/infra-cf-worker@<sha> # vX.Y.Z
   with:
-    path: .   # the folder with wrangler.jsonc
+    path: . # the folder with wrangler.jsonc
 ```
 
 The shared `preview-deploy.yml` in [infra-workflows](https://github.com/AardeYamz/infra-workflows) does this for every `access-gated: true` deploy, so a site that deploys with it needs no step of its own. The action refuses to overwrite a different copy already in `node_modules`.
 
 ## Related repos
 
-| Repo | Role |
-|---|---|
+| Repo                                                            | Role                                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | [infra-workflows](https://github.com/AardeYamz/infra-workflows) | Shared CI; its `deploy-cloudflare` action installs this package for access-gated deploys |
 
 ## Getting started
@@ -98,4 +98,3 @@ The tests sign tokens with a generated key pair and stub the `ASSETS` binding an
 Raise `version` in `package.json` in any PR that changes the package (`index.mjs`, `access.mjs`, `action.yml`, `package.json`): patch for a fix, minor for a feature, major for a breaking change. CI's `version` job fails otherwise. After the merge, [`release.yml`](.github/workflows/release.yml) tags the merge commit `v<version>` and creates a release; consumers pin that commit's SHA (infra-workflows' Dependabot opens the bump).
 
 `main` takes changes only through PRs that pass `ci / gate`, `action` and `version` ([default-branch ruleset](.github/rulesets/default-branch-protection.json)), and a `vX.Y.Z` tag cannot be moved or deleted ([release-tags](.github/rulesets/release-tags.json)). After editing one: `gh api repos/AardeYamz/infra-cf-worker/rulesets/<id> --method PUT --input .github/rulesets/<file>.json`.
-
