@@ -5,6 +5,7 @@ import {
   verifyAccessJwt,
   SECURITY_HEADERS,
   PREVIEW_LIST_CSP,
+  PUBLIC_HEADERS,
 } from "../index.mjs";
 
 // A layout whose pages are several segments deep; the default pattern is one segment.
@@ -571,4 +572,36 @@ test("a site can add, replace or drop headers and the preview list CSP", async (
     (await get({ previewListCsp: null })).get("Content-Security-Policy"),
     null,
   );
+});
+
+test("a public site serves without a token, indexed except its previews", async () => {
+  const env = { ASSETS: { fetch: async () => new Response("page") } };
+  const worker = createWorker({ publicSite: true });
+  const get = (p) => worker.fetch(new Request(`https://x${p}`), env);
+  const page = await get("/app/");
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("X-Robots-Tag"), null);
+  assert.equal(page.headers.get("Cache-Control"), null);
+  for (const [name, value] of Object.entries(PUBLIC_HEADERS))
+    assert.equal(page.headers.get(name), value, name);
+  for (const p of ["/app/pull/3/", "/app/pr-3/a.js", "/app/pulls/"])
+    assert.equal(
+      (await get(p)).headers.get("X-Robots-Tag"),
+      "noindex, nofollow",
+      p,
+    );
+});
+
+test("only publicSite: true opens a site, and never one that has ACCESS_AUD", async () => {
+  const ASSETS = { fetch: async () => new Response("page") };
+  const status = async (options, env) =>
+    (
+      await createWorker(options).fetch(new Request("https://x/app/"), {
+        ASSETS,
+        ...env,
+      })
+    ).status;
+  for (const publicSite of [undefined, false, "true", "false", 1])
+    assert.equal(await status({ publicSite }, {}), 403, String(publicSite));
+  assert.equal(await status({ publicSite: true }, { ACCESS_AUD: AUD }), 403);
 });

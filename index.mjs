@@ -1,6 +1,7 @@
 // A Worker that serves static assets only to requests carrying a valid Cloudflare Access JWT.
 // Access already gates the route; this is the second lock, so a misconfigured route or a turned-on workers.dev URL
 // cannot expose the site. Fails closed: if ACCESS_AUD or ACCESS_TEAM_DOMAIN is missing, every request is refused.
+// A public site has to say so: createWorker({ publicSite: true }).
 //
 //   import { createWorker } from '@aardeyamz/infra-cf-worker';
 //   export default createWorker();
@@ -15,6 +16,13 @@ export const SECURITY_HEADERS = {
   "X-Robots-Tag": "noindex, nofollow",
   "Referrer-Policy": "no-referrer",
   "Cache-Control": "private, no-cache",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+};
+
+// The defaults of a public site (publicSite: true): indexed and cached as the assets say, except its previews.
+export const PUBLIC_HEADERS = {
+  "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
 };
@@ -39,25 +47,38 @@ function withHeaders(res, pathname, headers, previewListCsp) {
 // (/docs/2026/guide/pr-3/) passes its own: createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ }) (capture 1 is <page>, the match is the preview).
 export const SINGLE_SEGMENT_PREVIEW = /^(\/[^/]+)\/(?:pr-|pull\/)\d+(?:\/|$)/;
 
-// headers: added to SECURITY_HEADERS or replacing them, by the same spelling; null drops a default.
+// publicSite: serve everyone, with no Access check. Only the boolean true does it, and a Worker that also has ACCESS_AUD
+// refuses every request, so a private site's deploy cannot be opened by this option.
+// headers: added to the defaults (SECURITY_HEADERS, or PUBLIC_HEADERS) or replacing them, by the same spelling; null drops a default.
 // previewListCsp: the policy of <page>/pulls/, for a list that loads from other hosts; null sets none.
 export function createWorker({
   previewRoot = SINGLE_SEGMENT_PREVIEW,
   headers,
   previewListCsp = PREVIEW_LIST_CSP,
+  publicSite = false,
 } = {}) {
-  const merged = { ...SECURITY_HEADERS, ...headers };
-  const finish = (res, pathname) =>
-    withHeaders(res, pathname, merged, previewListCsp);
-  return {
-    async fetch(request, env) {
-      const token = request.headers.get("Cf-Access-Jwt-Assertion");
-      if (
-        !(await verifyAccessJwt(token, {
+  const isPublic = publicSite === true;
+  const merged = {
+    ...(isPublic ? PUBLIC_HEADERS : SECURITY_HEADERS),
+    ...headers,
+  };
+  const finish = (res, pathname) => {
+    const out = withHeaders(res, pathname, merged, previewListCsp);
+    // A public site's previews and their list stay out of search engines.
+    if (isPublic && (previewRoot.test(pathname) || PREVIEW_LIST.test(pathname)))
+      out.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return out;
+  };
+  const allowed = async (request, env) =>
+    isPublic
+      ? !env.ACCESS_AUD
+      : verifyAccessJwt(request.headers.get("Cf-Access-Jwt-Assertion"), {
           team: env.ACCESS_TEAM_DOMAIN,
           aud: env.ACCESS_AUD,
-        }))
-      ) {
+        });
+  return {
+    async fetch(request, env) {
+      if (!(await allowed(request, env))) {
         return new Response("Forbidden", {
           status: 403,
           headers: {
