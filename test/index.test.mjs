@@ -537,3 +537,38 @@ test("asset responses get the shared headers; only the preview list gets a CSP f
     PREVIEW_LIST_CSP,
   );
 });
+
+test("a site can add, replace or drop headers and the preview list CSP", async () => {
+  const ASSETS = {
+    fetch: async () =>
+      new Response("page", { headers: { "Cache-Control": "public" } }),
+  };
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS };
+  const headers = {
+    "Cf-Access-Jwt-Assertion": await sign(pair.privateKey, good()),
+  };
+  const get = async (options) =>
+    (
+      await createWorker(options).fetch(
+        new Request("https://x/app/pulls/", { headers }),
+        env,
+      )
+    ).headers;
+  const changed = await get({
+    headers: {
+      "X-Frame-Options": "SAMEORIGIN",
+      "Cache-Control": null,
+      "X-Extra": "1",
+    },
+    previewListCsp: "default-src 'self'",
+  });
+  assert.equal(changed.get("X-Frame-Options"), "SAMEORIGIN");
+  assert.equal(changed.get("Cache-Control"), "public");
+  assert.equal(changed.get("X-Extra"), "1");
+  assert.equal(changed.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(changed.get("Content-Security-Policy"), "default-src 'self'");
+  assert.equal(
+    (await get({ previewListCsp: null })).get("Content-Security-Policy"),
+    null,
+  );
+});
