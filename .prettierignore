@@ -1,0 +1,11 @@
+# Generated, vendored, hash-pinned and machine-written files. Reformatting them breaks checks or is undone.
+dist/
+vendor/
+**/vendor/
+pnpm-lock.yaml
+theme.json
+yl-fonts.css
+CHANGELOG.md
+yl-theme.css
+yl-theme.js
+yl-tokens.css

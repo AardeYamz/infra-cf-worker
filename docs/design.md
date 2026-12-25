@@ -8,12 +8,12 @@ The code holds nothing site-specific (hostnames, team domain and audience tags l
 
 ## Options
 
-| Option | Verdict |
-|---|---|
-| npmjs.org package | Needs an npm org, trusted publishing, and a `package.json`, lockfile and `npm ci` in every site, in the job that holds the Cloudflare token |
-| npm git dependency | Same `package.json` cost; used only for local `wrangler dev` |
-| GitHub Packages | Installs need a token even for public packages |
-| **This repo's `action.yml`, called by the shared deploy action** | **Chosen.** No registry, token or `package.json` in the sites |
+| Option                                                           | Verdict                                                                                                                                     |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| npmjs.org package                                                | Needs an npm org, trusted publishing, and a `package.json`, lockfile and `npm ci` in every site, in the job that holds the Cloudflare token |
+| npm git dependency                                               | Same `package.json` cost; used only for local `wrangler dev`                                                                                |
+| GitHub Packages                                                  | Installs need a token even for public packages                                                                                              |
+| **This repo's `action.yml`, called by the shared deploy action** | **Chosen.** No registry, token or `package.json` in the sites                                                                               |
 
 ## Chain of pins
 
@@ -29,9 +29,9 @@ The tests run here, against the exact commit the sites deploy. A site PR can cha
 
 ## Risks
 
-| Risk | Mitigation |
-|---|---|
-| A bad release breaks every site at once | It passes this repo's CI, the infra-workflows release, then each site's bump PR (whose preview deploy exercises it) |
-| A change takes two hops to reach a site | Dependabot opens the infra-workflows PR; both hops are routine |
-| Public code shows how sites are gated | A standard Access JWT check with no config; the gate is Access and the audience tags, not secrecy |
-| A site's own copy in `node_modules` shadows the shipped one | The action refuses to overwrite a different copy |
+| Risk                                                        | Mitigation                                                                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| A bad release breaks every site at once                     | It passes this repo's CI, the infra-workflows release, then each site's bump PR (whose preview deploy exercises it) |
+| A change takes two hops to reach a site                     | Dependabot opens the infra-workflows PR; both hops are routine                                                      |
+| Public code shows how sites are gated                       | A standard Access JWT check with no config; the gate is Access and the audience tags, not secrecy                   |
+| A site's own copy in `node_modules` shadows the shipped one | The action refuses to overwrite a different copy                                                                    |

@@ -4,7 +4,7 @@ description: Puts this repo's Worker package at node_modules/@aardeyamz/infra-cf
 inputs:
   path:
     description: Folder that holds the caller's wrangler.jsonc (node_modules is created there).
-    default: '.'
+    default: "."
 
 runs:
   using: composite
