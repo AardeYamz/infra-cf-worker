@@ -1,6 +1,12 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { createWorker, verifyAccessJwt } from "../index.mjs";
+import {
+  createWorker,
+  verifyAccessJwt,
+  SECURITY_HEADERS,
+  buildPreviewListCsp,
+  PUBLIC_HEADERS,
+} from "../index.mjs";
 
 // A layout whose pages are several segments deep; the default pattern is one segment.
 const worker = createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ });
@@ -494,4 +500,122 @@ test("a missing pull/<n> preview redirects to the preview list, or to the page w
     assert.equal(r.headers.get("Location"), to, p);
   }
   assert.equal((await get("/37/pull/3/missing.js")).status, 404);
+});
+
+test("asset responses get the shared headers; only the preview list of a site with a theme gets a CSP from the Worker", async () => {
+  const ASSETS = {
+    fetch: async (r) =>
+      new Response("page", {
+        status: new URL(r.url).pathname.endsWith(".gone") ? 404 : 200,
+        headers: {
+          "Cache-Control": "public, max-age=0",
+          "Content-Security-Policy": "default-src 'self'",
+        },
+      }),
+  };
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS };
+  const headers = {
+    "Cf-Access-Jwt-Assertion": await sign(pair.privateKey, good()),
+  };
+  const get = (p, options = { themeOrigin: "https://theme.example" }) =>
+    createWorker(options).fetch(new Request(`https://x${p}`, { headers }), env);
+  for (const p of [
+    "/app/",
+    "/app/a.gone",
+    "/app/pull/3/a.gone",
+    "/app/pulls/",
+  ]) {
+    const r = await get(p);
+    for (const [name, value] of Object.entries(SECURITY_HEADERS))
+      assert.equal(r.headers.get(name), value, `${p} ${name}`);
+  }
+  assert.equal(
+    (await get("/app/")).headers.get("Content-Security-Policy"),
+    "default-src 'self'",
+  );
+  const csp = (await get("/app/pulls/")).headers.get("Content-Security-Policy");
+  assert.equal(csp, buildPreviewListCsp("https://theme.example"));
+  assert.match(
+    csp,
+    /script-src 'self' https:\/\/cdn\.jsdelivr\.net https:\/\/theme\.example;/,
+  );
+  // No theme named: no host is assumed, and the site's own policy stays.
+  assert.equal(
+    (await get("/app/pulls/", {})).headers.get("Content-Security-Policy"),
+    "default-src 'self'",
+  );
+});
+
+test("a site can add, replace or drop headers and the preview list CSP", async () => {
+  const ASSETS = {
+    fetch: async () =>
+      new Response("page", { headers: { "Cache-Control": "public" } }),
+  };
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS };
+  const headers = {
+    "Cf-Access-Jwt-Assertion": await sign(pair.privateKey, good()),
+  };
+  const get = async (options) =>
+    (
+      await createWorker(options).fetch(
+        new Request("https://x/app/pulls/", { headers }),
+        env,
+      )
+    ).headers;
+  const changed = await get({
+    headers: {
+      "X-Frame-Options": "SAMEORIGIN",
+      "Cache-Control": null,
+      "X-Extra": "1",
+    },
+    previewListCsp: "default-src 'self'",
+  });
+  assert.equal(changed.get("X-Frame-Options"), "SAMEORIGIN");
+  assert.equal(changed.get("Cache-Control"), "public");
+  assert.equal(changed.get("X-Extra"), "1");
+  assert.equal(changed.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(changed.get("Content-Security-Policy"), "default-src 'self'");
+  assert.equal(
+    (await get({ previewListCsp: null })).get("Content-Security-Policy"),
+    null,
+  );
+});
+
+test("a public site serves without a token, indexed except its previews", async () => {
+  const env = { ASSETS: { fetch: async () => new Response("page") } };
+  const worker = createWorker({ publicSite: true });
+  const get = (p) => worker.fetch(new Request(`https://x${p}`), env);
+  const page = await get("/app/");
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("X-Robots-Tag"), null);
+  assert.equal(page.headers.get("Cache-Control"), null);
+  for (const [name, value] of Object.entries(PUBLIC_HEADERS))
+    assert.equal(page.headers.get(name), value, name);
+  for (const p of ["/app/pull/3/", "/app/pr-3/a.js", "/app/pulls/"])
+    assert.equal(
+      (await get(p)).headers.get("X-Robots-Tag"),
+      "noindex, nofollow",
+      p,
+    );
+});
+
+test("only publicSite: true opens a site, and never one that has ACCESS_AUD", async () => {
+  const ASSETS = { fetch: async () => new Response("page") };
+  const status = async (options, env) =>
+    (
+      await createWorker(options).fetch(new Request("https://x/app/"), {
+        ASSETS,
+        ...env,
+      })
+    ).status;
+  for (const publicSite of [undefined, false, "true", "false", 1])
+    assert.equal(await status({ publicSite }, {}), 403, String(publicSite));
+  assert.equal(await status({ publicSite: true }, { ACCESS_AUD: AUD }), 403);
+});
+
+test("the list policy built without a theme allows no theme host", () => {
+  assert.match(
+    buildPreviewListCsp(),
+    /script-src 'self' https:\/\/cdn\.jsdelivr\.net; style-src 'self' 'unsafe-inline';/,
+  );
 });
