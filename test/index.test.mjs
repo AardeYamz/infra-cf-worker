@@ -4,7 +4,7 @@ import {
   createWorker,
   verifyAccessJwt,
   SECURITY_HEADERS,
-  PREVIEW_LIST_CSP,
+  buildPreviewListCsp,
   PUBLIC_HEADERS,
 } from "../index.mjs";
 
@@ -502,7 +502,7 @@ test("a missing pull/<n> preview redirects to the preview list, or to the page w
   assert.equal((await get("/37/pull/3/missing.js")).status, 404);
 });
 
-test("asset responses get the shared headers; only the preview list gets a CSP from the Worker", async () => {
+test("asset responses get the shared headers; only the preview list of a site with a theme gets a CSP from the Worker", async () => {
   const ASSETS = {
     fetch: async (r) =>
       new Response("page", {
@@ -517,8 +517,8 @@ test("asset responses get the shared headers; only the preview list gets a CSP f
   const headers = {
     "Cf-Access-Jwt-Assertion": await sign(pair.privateKey, good()),
   };
-  const get = (p) =>
-    createWorker().fetch(new Request(`https://x${p}`, { headers }), env);
+  const get = (p, options = { themeOrigin: "https://theme.example" }) =>
+    createWorker(options).fetch(new Request(`https://x${p}`, { headers }), env);
   for (const p of [
     "/app/",
     "/app/a.gone",
@@ -533,9 +533,16 @@ test("asset responses get the shared headers; only the preview list gets a CSP f
     (await get("/app/")).headers.get("Content-Security-Policy"),
     "default-src 'self'",
   );
+  const csp = (await get("/app/pulls/")).headers.get("Content-Security-Policy");
+  assert.equal(csp, buildPreviewListCsp("https://theme.example"));
+  assert.match(
+    csp,
+    /script-src 'self' https:\/\/cdn\.jsdelivr\.net https:\/\/theme\.example;/,
+  );
+  // No theme named: no host is assumed, and the site's own policy stays.
   assert.equal(
-    (await get("/app/pulls/")).headers.get("Content-Security-Policy"),
-    PREVIEW_LIST_CSP,
+    (await get("/app/pulls/", {})).headers.get("Content-Security-Policy"),
+    "default-src 'self'",
   );
 });
 

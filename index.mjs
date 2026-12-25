@@ -27,11 +27,13 @@ export const PUBLIC_HEADERS = {
   "X-Frame-Options": "DENY",
 };
 
-// <page>/pulls/, the list of open previews (the shared preview-index), is the same page on every site, so its policy is
-// here too: it loads AG Grid from jsDelivr and the theme from theme.yannislam.org.
+// <page>/pulls/, the list of open previews (the shared preview-index). Its policy allows AG Grid from jsDelivr and the
+// site's theme host, which the site names (themeOrigin): no host of anyone's is built in.
 const PREVIEW_LIST = /^\/[^/]+\/pulls(?:\/|$)/;
-export const PREVIEW_LIST_CSP =
-  "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net https://theme.yannislam.org; style-src 'self' 'unsafe-inline' https://theme.yannislam.org; img-src 'self' data: https://theme.yannislam.org; font-src 'self' data: https://theme.yannislam.org; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+export function buildPreviewListCsp(themeOrigin) {
+  const theme = themeOrigin ? ` ${themeOrigin}` : "";
+  return `default-src 'none'; script-src 'self' https://cdn.jsdelivr.net${theme}; style-src 'self' 'unsafe-inline'${theme}; img-src 'self' data:${theme}; font-src 'self' data:${theme}; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'`;
+}
 
 // A value of null leaves that header as the assets sent it.
 function withHeaders(res, pathname, headers, previewListCsp) {
@@ -50,11 +52,14 @@ export const SINGLE_SEGMENT_PREVIEW = /^(\/[^/]+)\/(?:pr-|pull\/)\d+(?:\/|$)/;
 // publicSite: serve everyone, with no Access check. Only the boolean true does it, and a Worker that also has ACCESS_AUD
 // refuses every request, so a private site's deploy cannot be opened by this option.
 // headers: added to the defaults (SECURITY_HEADERS, or PUBLIC_HEADERS) or replacing them, by the same spelling; null drops a default.
-// previewListCsp: the policy of <page>/pulls/, for a list that loads from other hosts; null sets none.
+// themeOrigin: the host the preview list loads its theme from, such as "https://theme.example.com". Naming it sets the
+// list's policy; without it (and without previewListCsp) the Worker sets none and _headers applies.
+// previewListCsp: the list's whole policy, for a list that loads from other hosts; null sets none.
 export function createWorker({
   previewRoot = SINGLE_SEGMENT_PREVIEW,
   headers,
-  previewListCsp = PREVIEW_LIST_CSP,
+  themeOrigin,
+  previewListCsp = themeOrigin ? buildPreviewListCsp(themeOrigin) : null,
   publicSite = false,
 } = {}) {
   const isPublic = publicSite === true;
