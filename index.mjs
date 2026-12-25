@@ -8,6 +8,32 @@ import { verifyAccessJwt } from "./access.mjs";
 
 export { verifyAccessJwt };
 
+// Set on every asset response, in place of what the assets (or a site's _headers) say: the pages are private, so never
+// indexed, cached by the browser only and revalidated, never framed or sniffed, and no Referer sent out.
+// A site's own Content-Security-Policy stays in its _headers, since each one loads from different hosts.
+export const SECURITY_HEADERS = {
+  "X-Robots-Tag": "noindex, nofollow",
+  "Referrer-Policy": "no-referrer",
+  "Cache-Control": "private, no-cache",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+};
+
+// <page>/pulls/, the list of open previews (the shared preview-index), is the same page on every site, so its policy is
+// here too: it loads AG Grid from jsDelivr and the theme from theme.yannislam.org.
+const PREVIEW_LIST = /^\/[^/]+\/pulls(?:\/|$)/;
+export const PREVIEW_LIST_CSP =
+  "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net https://theme.yannislam.org; style-src 'self' 'unsafe-inline' https://theme.yannislam.org; img-src 'self' data: https://theme.yannislam.org; font-src 'self' data: https://theme.yannislam.org; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+
+function withHeaders(res, pathname) {
+  const out = new Response(res.body, res);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS))
+    out.headers.set(name, value);
+  if (PREVIEW_LIST.test(pathname))
+    out.headers.set("Content-Security-Policy", PREVIEW_LIST_CSP);
+  return out;
+}
+
 // Matches <page>/pr-<n>/... and <page>/pull/<n>/... where <page> is one path segment (/app/pr-3/, /app/pull/3/). A project whose page lives deeper
 // (/docs/2026/guide/pr-3/) passes its own: createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ }) (capture 1 is <page>, the match is the preview).
 export const SINGLE_SEGMENT_PREVIEW = /^(\/[^/]+)\/(?:pr-|pull\/)\d+(?:\/|$)/;
@@ -34,13 +60,15 @@ export function createWorker({ previewRoot = SINGLE_SEGMENT_PREVIEW } = {}) {
       const forwarded = new Request(request);
       forwarded.headers.delete("Cf-Access-Jwt-Assertion");
       const res = await env.ASSETS.fetch(forwarded);
-      if (res.status !== 404) return res;
+      const { pathname } = new URL(request.url);
+      if (res.status !== 404) return withHeaders(res, pathname);
       // A preview of a closed (or never opened) PR goes back to the page it previews; a <page>/pull/<n>/ one goes to
       // the list of open previews, <page>/pulls/, when the site has it.
       // Only when that preview has no page at all, so a missing file inside a live preview is still a 404.
-      const m = new URL(request.url).pathname.match(previewRoot);
+      const m = pathname.match(previewRoot);
       // m[1] must stay a path on this origin: "//host/pr-1/" would be a protocol-relative redirect to another site.
-      if (!m || m[1].startsWith("//") || m[1].includes("\\")) return res;
+      if (!m || m[1].startsWith("//") || m[1].includes("\\"))
+        return withHeaders(res, pathname);
       const root = new URL(request.url);
       root.pathname = m[0].endsWith("/") ? m[0] : `${m[0]}/`;
       root.search = "";
@@ -51,7 +79,7 @@ export function createWorker({ previewRoot = SINGLE_SEGMENT_PREVIEW } = {}) {
           (await env.ASSETS.fetch(new Request(url, forwarded))).status === 404
         );
       };
-      if (!(await missing(root.pathname))) return res;
+      if (!(await missing(root.pathname))) return withHeaders(res, pathname);
       const list = `${m[1]}/pulls/`;
       const location =
         /\/pull\/\d+\/?$/.test(m[0]) && !(await missing(list))

@@ -1,6 +1,11 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { createWorker, verifyAccessJwt } from "../index.mjs";
+import {
+  createWorker,
+  verifyAccessJwt,
+  SECURITY_HEADERS,
+  PREVIEW_LIST_CSP,
+} from "../index.mjs";
 
 // A layout whose pages are several segments deep; the default pattern is one segment.
 const worker = createWorker({ previewRoot: /^(\/.+?)\/pr-\d+(?:\/|$)/ });
@@ -494,4 +499,41 @@ test("a missing pull/<n> preview redirects to the preview list, or to the page w
     assert.equal(r.headers.get("Location"), to, p);
   }
   assert.equal((await get("/37/pull/3/missing.js")).status, 404);
+});
+
+test("asset responses get the shared headers; only the preview list gets a CSP from the Worker", async () => {
+  const ASSETS = {
+    fetch: async (r) =>
+      new Response("page", {
+        status: new URL(r.url).pathname.endsWith(".gone") ? 404 : 200,
+        headers: {
+          "Cache-Control": "public, max-age=0",
+          "Content-Security-Policy": "default-src 'self'",
+        },
+      }),
+  };
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS };
+  const headers = {
+    "Cf-Access-Jwt-Assertion": await sign(pair.privateKey, good()),
+  };
+  const get = (p) =>
+    createWorker().fetch(new Request(`https://x${p}`, { headers }), env);
+  for (const p of [
+    "/app/",
+    "/app/a.gone",
+    "/app/pull/3/a.gone",
+    "/app/pulls/",
+  ]) {
+    const r = await get(p);
+    for (const [name, value] of Object.entries(SECURITY_HEADERS))
+      assert.equal(r.headers.get(name), value, `${p} ${name}`);
+  }
+  assert.equal(
+    (await get("/app/")).headers.get("Content-Security-Policy"),
+    "default-src 'self'",
+  );
+  assert.equal(
+    (await get("/app/pulls/")).headers.get("Content-Security-Policy"),
+    PREVIEW_LIST_CSP,
+  );
 });
