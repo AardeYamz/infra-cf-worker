@@ -82,7 +82,7 @@ key: |||md
   | **A** | index.mjs<br/>createWorker() | **H** | worker/worker.mjs<br/>export default createWorker() |
   | **B** | access.mjs<br/>verifyAccessJwt() | **I** | wrangler deploy<br/>bundles worker + package + jose |
   | **C** | package.json +<br/>package-lock.json<br/>pin jose | **J** | Cloudflare Access<br/>signs in, adds<br/>Cf-Access-Jwt-Assertion |
-  | **D** | jose<br/>createRemoteJWKSet<br/>jwtVerify | **K** | verifyAccessJwt<br/>kid present, RS256,<br/>iss, aud (ACCESS_AUD), exp, nbf |
+  | **D** | jose<br/>createRemoteJWKSet<br/>jwtVerify | **K** | verifyAccessJwt<br/>kid present, RS256,<br/>iss, aud (ACCESS_AUD, by path), exp, nbf |
   | **E** | action.yml<br/>copies the package,<br/>npm ci --omit=dev | **L** | jose remote key set<br/>cached 1h, refetch on new kid<br/>≤ 1/min, 10s back-off on failure |
   | **F** | infra-workflows<br/>deploy-cloudflare<br/>(access-gated: true) | **M** | ASSETS binding<br/>(token stripped) |
   | **G** | site checkout<br/>node_modules/@aardeyamz/infra-cf-worker<br/>└ node_modules/jose | | |

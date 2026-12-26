@@ -619,3 +619,23 @@ test("the list policy built without a theme allows no theme host", () => {
     /script-src 'self' https:\/\/cdn\.jsdelivr\.net; style-src 'self' 'unsafe-inline';/,
   );
 });
+
+test("the Worker refuses a token on a path its Access app does not cover", async () => {
+  const token = await sign(pair.privateKey, { ...good(), aud: ["guest"] });
+  const env = {
+    ACCESS_TEAM_DOMAIN: TEAM,
+    ACCESS_AUD: "full@h.example/app,guest@h.example/app/outside",
+    ASSETS: { fetch: async () => new Response("page") },
+  };
+  const get = async (path) =>
+    (
+      await createWorker().fetch(
+        new Request(`https://h.example${path}`, {
+          headers: { "Cf-Access-Jwt-Assertion": token },
+        }),
+        env,
+      )
+    ).status;
+  assert.equal(await get("/app/outside/"), 200);
+  assert.equal(await get("/app/"), 403);
+});
