@@ -5,9 +5,9 @@
 //
 //   import { createWorker } from '@aardeyamz/infra-cf-worker';
 //   export default createWorker();
-import { verifyAccessJwt } from "./access.mjs";
+import { audiencesFor, verifyAccessJwt } from "./access.mjs";
 
-export { verifyAccessJwt };
+export { audiencesFor, verifyAccessJwt };
 
 // The defaults set on every asset response, in place of what the assets (or a site's _headers) say: the pages are private, so never
 // indexed, cached by the browser only and revalidated, never framed or sniffed, and no Referer sent out.
@@ -79,7 +79,7 @@ export function createWorker({
       ? !env.ACCESS_AUD
       : verifyAccessJwt(request.headers.get("Cf-Access-Jwt-Assertion"), {
           team: env.ACCESS_TEAM_DOMAIN,
-          aud: env.ACCESS_AUD,
+          aud: audiencesFor(env.ACCESS_AUD, request.url),
         });
   return {
     async fetch(request, env) {

@@ -1,5 +1,5 @@
 // Verifies a Cloudflare Access JWT (RS256 signature, exp, nbf, issuer, audience) against the team's published signing
-// keys, using jose. ACCESS_AUD is one audience tag or a comma-separated list (one per Access application / hostname).
+// keys, using jose. aud is one audience tag or a comma-separated list; audiencesFor picks them for a URL from ACCESS_AUD.
 import {
   createRemoteJWKSet,
   customFetch,
@@ -49,6 +49,41 @@ function keySet(team) {
     keySets.set(team, set);
   }
   return set;
+}
+
+// An ACCESS_AUD entry is "<aud>" (accepted on every path) or "<aud>@<host>/<path>", the destination of the Access app
+// that issued it. As at Access's edge, the most specific destination covering a URL wins and nothing is inherited from
+// the ones above it: the result lists only its audiences. No entry covering the URL gives "", which refuses.
+export function audiencesFor(value, url) {
+  const { hostname, pathname } = new URL(url);
+  const entries = String(value ?? "")
+    .split(",")
+    .map((e) => e.trim())
+    .filter(Boolean)
+    .map((e) => {
+      const at = e.indexOf("@");
+      if (at < 0) return { aud: e, host: null, path: "" };
+      const [host, ...parts] = e.slice(at + 1).split("/");
+      const path = parts.filter(Boolean).join("/");
+      return { aud: e.slice(0, at), host, path: path && `/${path}` };
+    });
+  if (entries.every((e) => e.host === null))
+    return entries.map((e) => e.aud).join(",");
+  // An encoded slash or backslash, or an empty segment, could match one app here and name another app's file in the
+  // asset layer.
+  if (/%2f|%5c|\/\//i.test(pathname)) return "";
+  const covering = entries.filter(
+    (e) =>
+      e.host === null ||
+      (e.host === hostname &&
+        (pathname === e.path || pathname.startsWith(`${e.path}/`))),
+  );
+  const rank = (e) => (e.host === null ? -1 : e.path.length);
+  const best = Math.max(...covering.map(rank));
+  return covering
+    .filter((e) => rank(e) === best)
+    .map((e) => e.aud)
+    .join(",");
 }
 
 export async function verifyAccessJwt(token, { team, aud }) {
